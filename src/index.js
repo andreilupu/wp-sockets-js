@@ -21,6 +21,7 @@ import {
 	useOptionDataHelper,
 	useSocketEntities,
 	useSocketSetup,
+	useSocketValue,
 	useUserDataHelper,
 } from './hooks';
 
@@ -35,6 +36,7 @@ export {
 	useUserDataHelper,
 	useApiFetchDataHelper,
 	useSocketEntities,
+	useSocketValue,
 };
 
 export { DataFormSocket } from './components/sockets/dataform';
@@ -56,4 +58,5 @@ window.WPSockets = {
 	useUserDataHelper,
 	useApiFetchDataHelper,
 	useSocketEntities,
+	useSocketValue,
 };

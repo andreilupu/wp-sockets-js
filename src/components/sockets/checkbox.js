@@ -9,6 +9,7 @@ import { useContext } from '@wordpress/element';
  */
 import { DataHelperContext } from './../../contexts';
 import { useResponsiveOverrides } from './../../hooks';
+import { toBoolean } from './../../utils/coerce';
 
 /**
  * Boolean socket.
@@ -34,7 +35,7 @@ const CheckboxSocket = ( { options } ) => {
 				__nextHasNoMarginBottom
 				label={ label }
 				help={ help }
-				checked={ !! dataHelper.getSetting( id ) }
+				checked={ toBoolean( dataHelper.getSetting( id ) ) }
 				onChange={ ( next ) => dataHelper.setSetting( id, !! next ) }
 			/>
 		</div>

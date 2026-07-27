@@ -7,6 +7,7 @@ import { addFilter, removeFilter } from '@wordpress/hooks';
  * Internal dependencies.
  */
 import { canUseDataForms } from '../dataform/capability';
+import { toBoolean } from '../utils/coerce';
 
 const FULL_WP = {
 	components: {},
@@ -63,5 +64,31 @@ describe( 'canUseDataForms', () => {
 		window.wp = {};
 		addFilter( 'wpSockets.canUseDataForms', 'test', () => true );
 		expect( canUseDataForms() ).toBe( true );
+	} );
+} );
+
+describe( 'toBoolean', () => {
+	it( 'reads the WordPress "1"/"0" convention correctly', () => {
+		// "0" is falsy in PHP but truthy in JavaScript; getting this wrong shows
+		// a disabled setting as enabled.
+		expect( toBoolean( '1' ) ).toBe( true );
+		expect( toBoolean( '0' ) ).toBe( false );
+	} );
+
+	it( 'handles the spellings older forms wrote', () => {
+		expect( toBoolean( 'on' ) ).toBe( true );
+		expect( toBoolean( 'off' ) ).toBe( false );
+		expect( toBoolean( 'false' ) ).toBe( false );
+		expect( toBoolean( 'no' ) ).toBe( false );
+		expect( toBoolean( '' ) ).toBe( false );
+	} );
+
+	it( 'leaves non-strings to normal truthiness', () => {
+		expect( toBoolean( true ) ).toBe( true );
+		expect( toBoolean( false ) ).toBe( false );
+		expect( toBoolean( 1 ) ).toBe( true );
+		expect( toBoolean( 0 ) ).toBe( false );
+		expect( toBoolean( undefined ) ).toBe( false );
+		expect( toBoolean( null ) ).toBe( false );
 	} );
 } );

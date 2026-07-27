@@ -26,6 +26,7 @@ import {
 import { SocketErrorBoundary } from './../SocketErrorBoundary';
 import { canUseDataForms } from './../../dataform/capability';
 import { compileSockets, NATIVE_TYPE_MAP } from './../../dataform/compile';
+import { toBoolean } from './../../utils/coerce';
 
 /**
  * A socket that renders its children through core's `DataForm`.
@@ -117,7 +118,17 @@ const DataFormSocket = ( { options } ) => {
 	const data = useMemo(
 		() =>
 			resolvedFields.reduce( ( acc, field ) => {
-				acc[ field.id ] = dataHelper?.getSetting( field.id ) ?? '';
+				const stored = dataHelper?.getSetting( field.id ) ?? '';
+
+				/*
+				 * Coerce to the field's declared type. WordPress options often
+				 * hold "1"/"0" strings, and "0" is truthy in JavaScript — handed
+				 * to a boolean field unchanged it renders as checked for a
+				 * setting that is off.
+				 */
+				acc[ field.id ] =
+					'boolean' === field.type ? toBoolean( stored ) : stored;
+
 				return acc;
 			}, {} ),
 		[ resolvedFields, dataHelper ]

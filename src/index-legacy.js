@@ -30,6 +30,7 @@ import {
 	useOptionDataHelper,
 	useSocketEntities,
 	useSocketSetup,
+	useSocketValue,
 	useUserDataHelper,
 } from './hooks';
 
@@ -44,6 +45,7 @@ export {
 	useUserDataHelper,
 	useApiFetchDataHelper,
 	useSocketEntities,
+	useSocketValue,
 };
 
 export { DataFormLegacySocket } from './components/sockets/dataform-legacy';
@@ -56,4 +58,5 @@ window.WPSockets = {
 	useUserDataHelper,
 	useApiFetchDataHelper,
 	useSocketEntities,
+	useSocketValue,
 };
