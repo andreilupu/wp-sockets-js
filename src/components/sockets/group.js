@@ -2,7 +2,7 @@
 import { __experimentalGrid as Grid } from '@wordpress/components';
 import { useContext, useMemo } from '@wordpress/element';
 import { SocketListContext } from './../../contexts';
-import { useResponsiveOverrides } from './../../hooks';
+import { useResponsiveOverrides } from './../../hooks/useResponsiveOverrides';
 
 const Group = ( { options } ) => {
 	const { label, children, grid, responsive, itemStyle } = options;

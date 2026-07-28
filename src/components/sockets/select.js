@@ -8,7 +8,7 @@ import { useContext } from '@wordpress/element';
  * Internal dependencies.
  */
 import { DataHelperContext } from './../../contexts';
-import { useResponsiveOverrides } from './../../hooks';
+import { useResponsiveOverrides } from './../../hooks/useResponsiveOverrides';
 
 /**
  * Choice socket.
