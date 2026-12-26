@@ -1,60 +1,33 @@
+/**
+ * Default entry point — includes the DataViews-backed `dataform` socket.
+ *
+ * Requires WordPress 7.0+. For WordPress 6.x use `index-legacy.js`
+ * (`@andreilupu/wp-sockets-js/legacy`), which is identical except that
+ * `dataform` sockets render with the standard socket renderer and DataViews is
+ * not bundled at all. See `src/bootstrap.js`.
+ */
+
 import './style.scss';
-import { createElement } from '@wordpress/element';
-import { addAction, addFilter } from '@wordpress/hooks';
-import { createRoot } from 'react-dom/client';
+
+/**
+ * Internal dependencies.
+ */
+import { createSocketsWpRoot, registerBuiltinSockets } from './bootstrap';
 import { SocketsWpApp } from './components';
-import { RenderSocketList } from './components/RenderSocketList';
-import { Group } from './components/sockets/group';
-import { RepeaterSocket } from './components/sockets/repeater';
-import { TextSocket } from './components/sockets/text';
-import { TextareaSocket } from './components/sockets/textarea';
+import { DataFormSocket } from './components/sockets/dataform';
 
 import {
 	useApiFetchDataHelper,
 	useOptionDataHelper,
 	useSocketEntities,
 	useSocketSetup,
+	useSocketValue,
 	useUserDataHelper,
 } from './hooks';
 
-export const createSocketsWpRoot = ( id, options ) => {
-	const selector = options.selector || `#wp-sockets-root-${ id }`;
-	const element = document.querySelector( selector );
+registerBuiltinSockets( DataFormSocket );
 
-	if ( ! element ) {
-		return;
-	}
-
-	const root = createRoot( element );
-	root.render(
-		<SocketsWpApp
-			id={ id }
-			sockets={ options.sockets }
-			options={ options }
-			RenderSocketList={ RenderSocketList }
-		/>
-	);
-};
-
-// Register sockets directly here
-
-const registerSocketType = ( appId, type, component ) => {
-	const uppercased = type.charAt( 0 ).toUpperCase() + type.slice( 1 );
-	addFilter(
-		`${ appId }Sockets.socketType${ uppercased }`,
-		`${ appId }Sockets`,
-		( _currentComponent, socket ) => {
-			return createElement( component, { options: socket } );
-		}
-	);
-};
-
-addAction( 'sockets.loadTypes', 'sockets', ( appId ) => {
-	registerSocketType( appId, 'text', TextSocket );
-	registerSocketType( appId, 'textarea', TextareaSocket );
-	registerSocketType( appId, 'group', Group );
-	registerSocketType( appId, 'repeater', RepeaterSocket );
-} );
+export { createSocketsWpRoot };
 
 export {
 	SocketsWpApp,
@@ -63,7 +36,19 @@ export {
 	useUserDataHelper,
 	useApiFetchDataHelper,
 	useSocketEntities,
+	useSocketValue,
 };
+
+export { DataFormSocket } from './components/sockets/dataform';
+export { DataFormLegacySocket } from './components/sockets/dataform-legacy';
+export { canUseDataForms } from './dataform/capability';
+export {
+	compileSockets,
+	isCompilable,
+	NAMED_CONTROLS,
+	NATIVE_TYPE_MAP,
+	UNSUPPORTED_TYPES,
+} from './dataform/compile';
 
 window.WPSockets = {
 	SocketsWpApp,
@@ -73,4 +58,5 @@ window.WPSockets = {
 	useUserDataHelper,
 	useApiFetchDataHelper,
 	useSocketEntities,
+	useSocketValue,
 };

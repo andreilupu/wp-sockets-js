@@ -1,6 +1,7 @@
 /**
  * Internal dependencies.
  */
+import { Fragment } from '@wordpress/element';
 import { RenderedSocket } from './RenderedSocket';
 
 import { SocketErrorBoundary } from './SocketErrorBoundary';

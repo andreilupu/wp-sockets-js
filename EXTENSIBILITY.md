@@ -20,21 +20,29 @@ Sockets are registered via WordPress filters. The filter hook is dynamic based o
 ```javascript
 import { addFilter } from '@wordpress/hooks';
 import { ColorPicker } from '@wordpress/components';
+import { useSocketValue } from '@andreilupu/wp-sockets-js';
 
-const RenderColorPicker = ( original, socket ) => {
-    // 'socket' contains the configuration passed from PHP
+const ColorPickerSocket = ( { socket } ) => {
+    // The value lives in the active data helper, not on the socket config.
+    // `useSocketValue` is how a custom socket reads and writes it, and it works
+    // with whichever data helper the app uses.
+    const [ value, setValue ] = useSocketValue( socket.id );
+
     return (
         <div className="my-color-picker-socket">
             <label>{ socket.label }</label>
             <ColorPicker
-                color={ socket.value }
-                onChangeComplete={ ( color ) => {
-                    // Handle change
-                } }
+                color={ value }
+                onChangeComplete={ ( color ) => setValue( color.hex ) }
             />
         </div>
     );
 };
+
+// 'socket' contains the configuration passed from PHP.
+const RenderColorPicker = ( original, socket ) => (
+    <ColorPickerSocket socket={ socket } />
+);
 
 addFilter(
     'my_plugin_settingsSockets.socketTypeColorPicker',

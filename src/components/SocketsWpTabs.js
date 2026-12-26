@@ -19,7 +19,7 @@ const SocketsWpTabs = ( { sockets } ) => {
 
 	const tabs = sockets.map( ( socket ) => ( {
 		name: socket.id,
-		title: socket.label || socket.id,
+		title: socket.title || socket.label || socket.id,
 		className: `socket-tab-${ socket.id }`,
 		// Pass the original socket data along so we can use it in the render function
 		socketData: socket,

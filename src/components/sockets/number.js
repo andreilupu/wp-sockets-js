@@ -25,6 +25,7 @@ const NumberSocket = ( { options } ) => {
 			onChange={ ( nextValue ) => {
 				dataHelper.setSetting( id, nextValue );
 			} }
+			__next40pxDefaultSize
 		/>
 	);
 };

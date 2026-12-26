@@ -47,6 +47,7 @@ const RepeaterSocket = ( { options } ) => {
 				label={ label }
 				id={ id }
 				className="wp-sockets-repeater"
+				__nextHasNoMarginBottom
 			>
 				<div className="wp-sockets-repeater__items">
 					{ items.map( ( item, index ) => (

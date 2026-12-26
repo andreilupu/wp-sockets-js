@@ -5,7 +5,7 @@ import {
 } from '@wordpress/components';
 import { useContext } from '@wordpress/element';
 import { DataHelperContext } from './../../contexts';
-import { useResponsiveOverrides } from './../../hooks';
+import { useResponsiveOverrides } from './../../hooks/useResponsiveOverrides';
 
 const TextSocket = ( { options } ) => {
 	const { id, label, style, responsive } = options;
@@ -16,12 +16,13 @@ const TextSocket = ( { options } ) => {
 
 	return (
 		<div style={ computedStyle } className="wp-sockets-socket-wrapper">
-			<BaseControl label={ label } id={ id }>
+			<BaseControl label={ label } id={ id } __nextHasNoMarginBottom>
 				<InputControl
 					value={ value }
 					onChange={ ( nextValue ) => {
 						dataHelper.setSetting( id, nextValue );
 					} }
+					__next40pxDefaultSize
 				/>
 			</BaseControl>
 		</div>
