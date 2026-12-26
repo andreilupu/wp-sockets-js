@@ -81,7 +81,7 @@
 	},
 	"homepage": "https://github.com/andreilupu/wp-sockets-js#readme",
 	"dependencies": {
-		"@wordpress/dataviews": "^17.2.0"
+		"@wordpress/dataviews": "^21.0.1"
 	},
 	"style": "dist/index.css"
 }
