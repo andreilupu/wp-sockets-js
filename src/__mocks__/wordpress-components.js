@@ -149,9 +149,19 @@ export const __experimentalVStack = ( { children } ) =>
 	createElement( 'div', null, children );
 export const Button = ( { children, onClick, disabled } ) =>
 	createElement( 'button', { onClick, disabled }, children );
-export const Notice = ( { children } ) =>
-	createElement( 'div', null, children );
 export const Spinner = () => createElement( 'span', null, 'loading' );
 export const Panel = ( { children } ) => createElement( 'div', null, children );
 export const PanelBody = ( { children } ) =>
 	createElement( 'div', null, children );
+
+export const Notice = ( { status, children, onRemove, className } ) =>
+	createElement(
+		'div',
+		{ role: 'status', 'data-status': status, className },
+		children,
+		createElement(
+			'button',
+			{ type: 'button', onClick: onRemove },
+			'Dismiss'
+		)
+	);

@@ -20,6 +20,12 @@
 		margin: 0;
 	}
 
+	// Save outcome. Reset the component's own margins so it lines up with the
+	// content below it.
+	&__notice.components-notice {
+		margin: 0 0 16px;
+	}
+
 	&__content {
 		transition: opacity 0.2s ease-in-out;
 		
