@@ -1,6 +1,6 @@
 {
 	"name": "@andreilupu/wp-sockets-js",
-	"version": "0.1.0-alpha.4",
+	"version": "0.1.0-alpha.5",
 	"description": "A flexible package for building WordPress Admin Pages using React components",
 	"source": "src/index.js",
 	"main": "dist/index.js",
@@ -57,11 +57,11 @@
 		"microbundle": "^0.15.1"
 	},
 	"peerDependencies": {
-		"@wordpress/components": "^30.8.0",
-		"@wordpress/compose": "^7.35.0",
+		"@wordpress/components": ">=30.8.0",
+		"@wordpress/compose": ">=7.35.0",
 		"@wordpress/core-data": "*",
-		"@wordpress/data": "^10.35.0",
-		"@wordpress/element": "^6.35.0",
+		"@wordpress/data": ">=10.35.0",
+		"@wordpress/element": ">=6.35.0",
 		"@wordpress/hooks": "*"
 	},
 	"keywords": [
