@@ -20,6 +20,27 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { toRows } from '../fields/values';
 import { FormContext } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
+import { createFieldStore } from './fieldStore';
+import { useItem } from './useItem';
+
+/**
+ * The form as a field in a panel modal sees it: the ids of the form are read
+ * and written on the modal's draft, and any other id where the form does.
+ *
+ * @param {Object} form The form the field is in.
+ * @param {Object} item The draft, as `useItem` gives it.
+ * @return {Object} The value for the form context.
+ */
+const toDraftForm = ( form, item ) => ( {
+	...form,
+	...item,
+	fieldStore: createFieldStore( {
+		compiled: form.compiled,
+		getItem: item.getItem,
+		store: { setSettings: item.onChange },
+		parent: form.fieldStore,
+	} ),
+} );
 
 /**
  * Edits a field with the plugin's `edit`.
@@ -36,24 +57,26 @@ export function CustomEdit( { data, field, onChange, validity } ) {
 	const { socket, definition } = form.compiled.byId[ field.id ];
 	const Edit = definition.edit;
 
-	const setValue = ( value ) => {
-		// `data` is as old as this render, and would undo a sibling written
-		// earlier in the same handler. A panel modal gives a draft instead,
-		// which only `data` holds.
-		const item = data === form.data ? form.getItem() : data;
+	const item = useItem( form, data, onChange );
 
-		onChange( field.setValue( { item, value } ) );
-	};
+	// `data` is as old as this render, and would undo a sibling written earlier
+	// in the same handler.
+	const setValue = ( value ) =>
+		item.onChange( field.setValue( { item: item.getItem(), value } ) );
 
 	return (
-		<ErrorBoundary>
-			<Edit
-				socket={ socket }
-				value={ field.getValue( { item: data } ) }
-				onChange={ setValue }
-				validity={ validity }
-			/>
-		</ErrorBoundary>
+		<FormContext.Provider
+			value={ data === form.data ? form : toDraftForm( form, item ) }
+		>
+			<ErrorBoundary>
+				<Edit
+					socket={ socket }
+					value={ field.getValue( { item: data } ) }
+					onChange={ setValue }
+					validity={ validity }
+				/>
+			</ErrorBoundary>
+		</FormContext.Provider>
 	);
 }
 

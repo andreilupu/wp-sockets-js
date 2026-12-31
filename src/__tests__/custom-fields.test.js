@@ -552,6 +552,57 @@ describe( 'useSocketValue', () => {
 		} );
 	} );
 
+	it.each( [
+		[ 'in the panel', 'Apply', { f: 'own', other: 'sibling' } ],
+		[ 'in the panel', 'Cancel', { other: 'old' } ],
+		[ 'outside the panel', 'Apply', { f: 'own', other: 'sibling' } ],
+		[ 'outside the panel', 'Cancel', { other: 'old' } ],
+	] )(
+		"writes to a panel modal's draft, another field being %s: %s",
+		async ( place, button, stored ) => {
+			const Pair = ( { value, onChange } ) => {
+				const [ other, setOther ] = useSocketValue( 'other' );
+				const write = () => {
+					setOther( 'sibling' );
+					onChange( 'own' );
+				};
+				return createElement(
+					'button',
+					{ onClick: write },
+					`Pair ${ other } ${ value }`
+				);
+			};
+			registerFieldType( APP, 'pair', { edit: Pair } );
+			const other = { id: 'other', type: 'text', label: 'Other' };
+			const isInside = place === 'in the panel';
+			const { getValues } = await renderForm(
+				[
+					{
+						type: 'group',
+						label: 'Panel',
+						layout: { type: 'panel', openAs: 'modal' },
+						children: [
+							{ id: 'f', type: 'pair' },
+							...( isInside ? [ other ] : [] ),
+						],
+					},
+					...( isInside ? [] : [ other ] ),
+				],
+				{ initial: { other: 'old' } }
+			);
+			await userEvent.click(
+				screen.getByRole( 'button', { name: /Panel/ } )
+			);
+
+			fireEvent.click( screen.getByText( /^Pair old/ ) );
+
+			expect( screen.getByText( 'Pair sibling own' ) ).toBeVisible();
+			expect( getValues() ).toEqual( { other: 'old' } );
+			fireEvent.click( screen.getByRole( 'button', { name: button } ) );
+			expect( getValues() ).toEqual( stored );
+		}
+	);
+
 	it( 'does not throw outside a form', () => {
 		let result;
 		const Outside = () => {

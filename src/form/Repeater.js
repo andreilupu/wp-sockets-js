@@ -19,6 +19,7 @@ import { FormContext } from './context';
 import { createFieldStore } from './fieldStore';
 import { rowScope } from './scope';
 import { SocketsForm } from './SocketsForm';
+import { useItem } from './useItem';
 import { rowValidity } from './validation';
 
 /**
@@ -66,34 +67,6 @@ const useRowKeys = ( count ) => {
 		keys: keys.current,
 		removeKey: ( index ) => keys.current.splice( index, 1 ),
 	};
-};
-
-/**
- * How to read and write the item a repeater was given.
- *
- * A panel modal gives a draft, which DataForms keeps to itself and which is as
- * old as the last render. So the latest one is kept here, for a second write in
- * the same handler to build on the first.
- *
- * @param {Object}   form     The form the repeater is in.
- * @param {Object}   data     The item the repeater was given.
- * @param {Function} onChange Takes the edited part of that item.
- * @return {{data: Object, getItem: Function, onChange: Function}} The item as of this render, how to get the latest one, and how to edit it.
- */
-const useItem = ( form, data, onChange ) => {
-	const draft = useRef();
-	draft.current = data;
-
-	return data === form.data
-		? { data, getItem: form.getItem, onChange }
-		: {
-				data,
-				getItem: () => draft.current,
-				onChange: ( edits ) => {
-					draft.current = { ...draft.current, ...edits };
-					onChange( edits );
-				},
-		  };
 };
 
 /**

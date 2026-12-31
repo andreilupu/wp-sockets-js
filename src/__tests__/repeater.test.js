@@ -625,4 +625,79 @@ describe( 'repeater in a panel modal', () => {
 
 		expect( getValues() ).toEqual( { page: 'written', rows: [ {} ] } );
 	} );
+
+	const renderPanelInRow = async ( rows ) => {
+		const result = await renderForm(
+			[
+				repeater( [
+					{
+						type: 'group',
+						label: 'Panel',
+						layout: { type: 'panel', openAs: 'modal' },
+						children: pair,
+					},
+				] ),
+			],
+			{ initial: { rows } }
+		);
+		await userEvent.click(
+			screen.getAllByRole( 'button', { name: /Panel/ } )[ 1 ]
+		);
+		return result;
+	};
+
+	it.each( [
+		[ 'Apply', { x: 'keep', ...written } ],
+		[ 'Cancel', { x: 'keep', a: '2' } ],
+	] )(
+		'keeps two writes of a modal inside a row in its draft: %s',
+		async ( button, second ) => {
+			const rows = [ { a: '1', x: 'keep' }, { a: '2', x: 'keep' }, {} ];
+			const { getValues } = await renderPanelInRow( rows );
+
+			clickPair();
+
+			expect(
+				screen.getByText( 'Pair sibling own' )
+			).toBeInTheDocument();
+			expect( getValues() ).toEqual( { rows } );
+			clickButton( button );
+			expect( getValues() ).toEqual( {
+				rows: [ rows[ 0 ], second, rows[ 2 ] ],
+			} );
+		}
+	);
+
+	it( 'writes a field of the page to the store from a modal inside a row', async () => {
+		const Outward = () => {
+			const [ , setPage ] = useSocketValue( 'page' );
+			return createElement(
+				'button',
+				{ onClick: () => setPage( 'written' ) },
+				'Outward'
+			);
+		};
+		registerFieldType( APP, 'outward', { edit: Outward } );
+		const { getValues } = await renderForm(
+			[
+				text( 'page' ),
+				repeater( [
+					{
+						type: 'group',
+						label: 'Panel',
+						layout: { type: 'panel', openAs: 'modal' },
+						children: [ { id: 'c', type: 'outward' } ],
+					},
+				] ),
+			],
+			{ initial: { rows: [ {} ] } }
+		);
+		await userEvent.click(
+			screen.getByRole( 'button', { name: /Panel/ } )
+		);
+
+		fireEvent.click( screen.getByText( 'Outward' ) );
+
+		expect( getValues() ).toEqual( { page: 'written', rows: [ {} ] } );
+	} );
 } );
