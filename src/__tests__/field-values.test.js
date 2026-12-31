@@ -1,0 +1,262 @@
+/**
+ * Internal dependencies.
+ */
+import { asyncChoices, toElements } from '../fields/choices';
+import { normalizeValue, toRows, toStoredValue } from '../fields/values';
+
+const numbers = toElements( [ 1, 2 ] );
+const rows = [ { a: 1 } ];
+const object = { a: 1 };
+
+describe( 'toElements', () => {
+	it( 'takes plain values and value/label pairs', () => {
+		expect(
+			toElements( [ 'a', 2, { value: 3, label: 'Three' } ] )
+		).toEqual( [
+			{ value: 'a', label: 'a' },
+			{ value: 2, label: '2' },
+			{ value: 3, label: 'Three' },
+		] );
+		expect( toElements( [ { value: 4 } ] ) ).toEqual( [
+			{ value: 4, label: '4' },
+		] );
+	} );
+
+	it.each( [ undefined, null, 'a,b', { a: 'A' }, () => [] ] )(
+		'gives no elements for %p',
+		( choices ) => {
+			expect( toElements( choices ) ).toEqual( [] );
+		}
+	);
+} );
+
+describe( 'asyncChoices', () => {
+	it( 'keeps getElements the same function for one resolver', () => {
+		const fn = () => Promise.resolve( [] );
+
+		expect( asyncChoices( fn ).getElements ).toBe(
+			asyncChoices( fn ).getElements
+		);
+		expect( asyncChoices( () => [] ).getElements ).not.toBe(
+			asyncChoices( fn ).getElements
+		);
+	} );
+
+	it( 'remembers the last list resolved', async () => {
+		let list = [ 'a' ];
+		const fn = () => Promise.resolve( list );
+		const choices = asyncChoices( fn );
+
+		expect( choices.current() ).toEqual( [] );
+		await expect( choices.getElements() ).resolves.toEqual( [
+			{ value: 'a', label: 'a' },
+		] );
+		expect( asyncChoices( fn ).current() ).toEqual( [
+			{ value: 'a', label: 'a' },
+		] );
+
+		list = [ 'b' ];
+		await choices.getElements();
+		expect( choices.current() ).toEqual( [ { value: 'b', label: 'b' } ] );
+	} );
+} );
+
+describe( 'normalizeValue', () => {
+	it.each( [
+		// Text reads strings, and numbers and booleans as PHP casts them.
+		[ 'text', ' <b> ', ' <b> ' ],
+		[ 'text', '', '' ],
+		[ 'text', 5, '5' ],
+		[ 'text', 0, '0' ],
+		[ 'text', 1.5, '1.5' ],
+		[ 'text', true, '1' ],
+		[ 'text', false, '' ],
+		// Numbers.
+		[ 'number', 5, 5 ],
+		[ 'number', 0, 0 ],
+		[ 'number', ' -1.5e2 ', -150 ],
+		[ 'number', '+.5', 0.5 ],
+		[ 'number', '5.', 5 ],
+		[ 'number', '', null ],
+		[ 'number', null, null ],
+		[ 'integer', '5', 5 ],
+		[ 'integer', '1.5', 1.5 ],
+		[ 'integer', '', null ],
+		// Booleans.
+		[ 'boolean', true, true ],
+		[ 'boolean', 1, true ],
+		[ 'boolean', '1', true ],
+		[ 'boolean', 'on', true ],
+		[ 'boolean', 'true', true ],
+		[ 'boolean', false, false ],
+		[ 'boolean', 0, false ],
+		[ 'boolean', '0', false ],
+		[ 'boolean', '', false ],
+		[ 'boolean', 'false', false ],
+		[ 'boolean', 'off', false ],
+		[ 'boolean', null, false ],
+		// Choices.
+		[ 'choice', '', '' ],
+		[ 'choice', 'gone', 'gone' ],
+		[ 'choice', 9, 9 ],
+		[ 'repeater', rows, rows ],
+		[ 'custom', null, null ],
+		[ 'custom', object, object ],
+		[ 'custom', false, false ],
+	] )( 'reads a %s value of %p', ( kind, value, shown ) => {
+		// A default that would show if the value were not read.
+		const rules = { default: 'unused', choices: numbers };
+
+		expect( normalizeValue( kind, value, rules ) ).toBe( shown );
+	} );
+
+	it.each( [
+		[ 'text', null, 'd', 'd', '' ],
+		[ 'text', {}, 'd', 'd', '' ],
+		[ 'text', [], 'd', 'd', '' ],
+		[ 'number', 'abc', 3, 3, null ],
+		[ 'number', '0x1A', 3, 3, null ],
+		[ 'number', '1e999', 3, 3, null ],
+		[ 'number', ' ', 3, 3, null ],
+		[ 'number', true, 3, 3, null ],
+		[ 'number', NaN, 3, 3, null ],
+		[ 'number', Infinity, 3, 3, null ],
+		[ 'number', [], 3, 3, null ],
+		[ 'integer', {}, '3', 3, null ],
+		[ 'boolean', 'maybe', 'on', true, false ],
+		[ 'boolean', 2, true, true, false ],
+		[ 'boolean', 'ON', true, true, false ],
+		[ 'boolean', {}, 1, true, false ],
+		[ 'choice', null, '2', 2, '' ],
+		[ 'choice', {}, 1, 1, '' ],
+		[ 'choice', [], 1, 1, '' ],
+		[ 'choice', true, 1, 1, '' ],
+		[ 'repeater', 'abc', rows, rows, [] ],
+		[ 'repeater', null, rows, rows, [] ],
+		[ 'repeater', {}, rows, rows, [] ],
+	] )(
+		'falls back for an unreadable %s value of %p',
+		( kind, value, fallback, shown, empty ) => {
+			const rules = { choices: numbers };
+
+			expect(
+				normalizeValue( kind, value, { ...rules, default: fallback } )
+			).toEqual( shown );
+			expect( normalizeValue( kind, value, rules ) ).toEqual( empty );
+			// A default that cannot be read either.
+			expect(
+				normalizeValue( kind, value, { ...rules, default: value } )
+			).toEqual( empty );
+		}
+	);
+
+	it.each( [
+		[ 'text', '' ],
+		[ 'number', null ],
+		[ 'integer', null ],
+		[ 'boolean', false ],
+		[ 'choice', '' ],
+		[ 'repeater', [] ],
+		[ 'custom', undefined ],
+	] )( 'shows an unset %s without a default as %p', ( kind, empty ) => {
+		expect( normalizeValue( kind, undefined, {} ) ).toEqual( empty );
+	} );
+
+	it( 'applies the default to an unset value only', () => {
+		// Cleared, not unset.
+		expect( normalizeValue( 'number', null, { default: 3 } ) ).toBeNull();
+		expect( normalizeValue( 'number', undefined, { default: 3 } ) ).toBe(
+			3
+		);
+		expect( normalizeValue( 'custom', undefined, { default: 3 } ) ).toBe(
+			3
+		);
+		expect(
+			normalizeValue( 'choice', null, { numeric: true, default: 1 } )
+		).toBe( '' );
+	} );
+
+	it( 'reads old spellings and keeps the type of a choice', () => {
+		expect( normalizeValue( 'number', '5', {} ) ).toBe( 5 );
+		expect( normalizeValue( 'number', 'abc', { default: '7' } ) ).toBe( 7 );
+		expect( normalizeValue( 'boolean', 'on', {} ) ).toBe( true );
+		expect( normalizeValue( 'boolean', '0', { default: true } ) ).toBe(
+			false
+		);
+		expect( normalizeValue( 'boolean', 'maybe', { default: true } ) ).toBe(
+			true
+		);
+		expect( normalizeValue( 'choice', '2', { choices: numbers } ) ).toBe(
+			2
+		);
+		expect(
+			normalizeValue( 'choice', 'gone', {
+				choices: toElements( [ 1 ] ),
+				default: 1,
+			} )
+		).toBe( 'gone' );
+		expect(
+			normalizeValue( 'repeater', { 0: { a: 1 }, 2: { a: 2 } }, {} )
+		).toEqual( [ { a: 1 }, { a: 2 } ] );
+	} );
+} );
+
+describe( 'toRows', () => {
+	it( 'reads a list, gaps in its keys included', () => {
+		expect( toRows( rows ) ).toBe( rows );
+		expect( toRows( [] ) ).toEqual( [] );
+		expect( toRows( { 1: 'b', 3: 'd' } ) ).toEqual( [ 'b', 'd' ] );
+	} );
+
+	it.each( [ undefined, null, '', 'a', 1, true, {}, { 0: 'a', b: 'c' } ] )(
+		'reads no list in %p',
+		( value ) => {
+			expect( toRows( value ) ).toBeUndefined();
+		}
+	);
+} );
+
+describe( 'toStoredValue', () => {
+	it.each( [
+		[ 'number', undefined, null ],
+		[ 'number', '', null ],
+		[ 'number', NaN, null ],
+		[ 'number', -Infinity, null ],
+		[ 'number', null, null ],
+		[ 'number', 0, 0 ],
+		[ 'integer', undefined, null ],
+		[ 'integer', 1.5, 1.5 ],
+		[ 'text', undefined, '' ],
+		[ 'text', null, '' ],
+		[ 'text', ' <b> ', ' <b> ' ],
+		[ 'choice', undefined, '' ],
+		[ 'choice', null, '' ],
+		[ 'choice', '', '' ],
+		[ 'choice', '2', 2 ],
+		[ 'choice', 'gone', 'gone' ],
+		[ 'boolean', true, true ],
+		[ 'boolean', false, false ],
+		[ 'boolean', undefined, false ],
+		[ 'repeater', rows, rows ],
+		[ 'custom', object, object ],
+		[ 'custom', undefined, undefined ],
+	] )( 'writes a %s value of %p as %p', ( kind, value, stored ) => {
+		expect( toStoredValue( kind, value, { choices: numbers } ) ).toBe(
+			stored
+		);
+	} );
+
+	it.each( [ undefined, null, '' ] )(
+		'writes a cleared numeric choice of %p as null',
+		( value ) => {
+			expect( toStoredValue( 'choice', value, { numeric: true } ) ).toBe(
+				null
+			);
+		}
+	);
+
+	it( 'needs no choices', () => {
+		expect( toStoredValue( 'choice', undefined, {} ) ).toBe( '' );
+		expect( toStoredValue( 'choice', '2', {} ) ).toBe( '2' );
+	} );
+} );
