@@ -393,7 +393,7 @@ describe( 'compileSockets: registered types', () => {
 		expect( pick( 'typed' ) ).toEqual( [
 			'number',
 			CustomEdit,
-			undefined,
+			CustomRender,
 		] );
 		expect( pick( 'rendered' ) ).toEqual( [
 			'number',
@@ -431,6 +431,8 @@ describe( 'compileSockets: registered types', () => {
 
 		expect( list.type ).toBe( 'array' );
 		expect( list.Edit ).toBeUndefined();
+		// A list or object is summarised, whatever the type.
+		expect( list.render ).toBe( CustomRender );
 		expect( compileField( { type: 'image' }, 'noedit' ).Edit ).toBe(
 			UnknownField
 		);

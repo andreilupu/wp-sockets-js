@@ -146,14 +146,15 @@ const getChoices = ( socket, definition, valueType ) => {
 	return { props: { elements }, current: () => elements };
 };
 
-const getComponents = ( { kind, type, control, edit, render } ) => {
+const getComponents = ( { kind, control, edit, render } ) => {
 	if ( kind === 'repeater' ) {
 		return { Edit: RepeaterEdit, render: RepeaterRender };
 	}
 	return {
 		Edit: edit ? CustomEdit : control ?? undefined,
-		// Without a type, DataForms could only print the raw value.
-		render: render || ( edit && ! type ) ? CustomRender : undefined,
+		// A custom value can be a list or an object, whatever the type, and
+		// DataForms cannot show one.
+		render: render || kind === 'custom' ? CustomRender : undefined,
 	};
 };
 

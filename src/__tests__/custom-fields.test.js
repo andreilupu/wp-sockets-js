@@ -172,14 +172,61 @@ describe( 'custom fields', () => {
 		}
 	);
 
-	it( 'formats a read-only custom field by its declared type', async () => {
-		registerFieldType( APP, 'typed', { edit: Edit, type: 'number' } );
+	it.each( [
+		[ 'text', [ {}, {}, {} ], '3 rows' ],
+		[ 'text', { a: 1, b: 2 }, '2 values' ],
+		[ 'array', [ {}, {}, {} ], '3 rows' ],
+		[ 'media', { id: 1 }, '1 value' ],
+		[ 'text', 'some text', 'some text' ],
+		[ 'number', 4, '4.00' ],
+		[ 'boolean', true, 'True' ],
+		[ 'password', 'secret', '••••••••' ],
+		[ 'color', '#ff0000', '#ff0000' ],
+		[ 'text', undefined, '' ],
+	] )(
+		'shows a read-only custom field of type %s without a render: %j',
+		async ( type, value, text ) => {
+			registerFieldType( APP, 'typed', { edit: Edit, type } );
 
-		await renderForm( [ { id: 'f', type: 'typed', readOnly: true } ], {
-			initial: { f: 4 },
+			const { container } = await renderForm(
+				[
+					{ id: 'f', type: 'typed', label: 'F:', readOnly: true },
+					{ id: 'g', type: 'text', label: 'G' },
+				],
+				{ initial: { f: value } }
+			);
+
+			expect( container.textContent ).toBe( `F:${ text }G` );
+			expect( screen.getByLabelText( 'G' ) ).toBeInTheDocument();
+		}
+	);
+
+	it( 'shows the rows of a registered type without an edit as a summary', async () => {
+		registerFieldType( APP, 'list', { type: 'array' } );
+
+		await renderForm( [ { id: 'f', type: 'list', readOnly: true } ], {
+			initial: { f: [ {}, {} ] },
 		} );
 
-		expect( screen.getByText( '4.00' ) ).toBeInTheDocument();
+		expect( screen.getByText( '2 rows' ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows the label of a choice in a read-only custom field with a type', async () => {
+		registerFieldType( APP, 'typed', { edit: Edit, type: 'text' } );
+
+		await renderForm(
+			[
+				{
+					id: 'f',
+					type: 'typed',
+					choices: [ { value: 's', label: 'Small' } ],
+					readOnly: true,
+				},
+			],
+			{ initial: { f: 's' } }
+		);
+
+		expect( screen.getByText( 'Small' ) ).toBeInTheDocument();
 	} );
 
 	it( "shows a custom field's value in a panel summary", async () => {

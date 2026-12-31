@@ -10,6 +10,7 @@
 /**
  * WordPress dependencies.
  */
+import { DataForm } from '@wordpress/dataviews';
 import { useContext } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
@@ -87,7 +88,32 @@ const summarize = ( value ) => {
 };
 
 /**
- * Shows a field without editing it, with the plugin's `render` or a summary.
+ * Shows a value as DataForms does for the field's type: a masked password, a
+ * formatted date, a choice's label. DataForms does not export those renders, so
+ * a form of this one read-only field draws it.
+ *
+ * @param {Object} props       The component props.
+ * @param {Object} props.item  The item to show.
+ * @param {Object} props.field The compiled field.
+ * @return {Object} The rendered value.
+ */
+function TypeRender( { item, field } ) {
+	return (
+		<DataForm
+			data={ item }
+			fields={ [ { ...field, readOnly: true, render: undefined } ] }
+			form={ {
+				layout: { type: 'regular', labelPosition: 'none' },
+				fields: [ field.id ],
+			} }
+			onChange={ () => {} }
+		/>
+	);
+}
+
+/**
+ * Shows a field without editing it: with the plugin's `render`, else as its
+ * declared type does for a simple value, else with a summary.
  *
  * @param {Object} props       The props DataForms gives.
  * @param {Object} props.item  The item to show.
@@ -95,15 +121,19 @@ const summarize = ( value ) => {
  * @return {?Object} The rendered value.
  */
 export function CustomRender( { item, field } ) {
-	const { socket, definition } =
-		useContext( FormContext ).compiled.byId[ field.id ];
+	const compiled = useContext( FormContext ).compiled.byId[ field.id ];
+	const { render: Render, type } = compiled.definition;
 	const value = field.getValue( { item } );
-	const Render = definition.render;
 
-	return Render ? (
-		<ErrorBoundary>
-			<Render socket={ socket } value={ value } />
-		</ErrorBoundary>
+	if ( Render ) {
+		return (
+			<ErrorBoundary>
+				<Render socket={ compiled.socket } value={ value } />
+			</ErrorBoundary>
+		);
+	}
+	return type && typeof value !== 'object' ? (
+		<TypeRender item={ item } field={ compiled.field } />
 	) : (
 		summarize( value )
 	);
