@@ -676,13 +676,99 @@ describe( 'autosave', () => {
 		await renderApp( { memory, sockets: [ code ], autosave: true } );
 
 		await type( 'Code', 'long' );
+		await wait( 999 );
+		expect( queryNotice() ).toBeNull();
 		await wait( 5000 );
 		expect( memory.calls.saveSettings ).toBe( 0 );
-		expect( queryNotice() ).toBeNull();
 
 		await type( 'Code', 'ok' );
+		expect( queryNotice() ).toBeNull();
 		await wait( 1000 );
 		expect( memory.calls.saveSettings ).toBe( 1 );
+	} );
+
+	const currency = {
+		id: 'currency',
+		type: 'select',
+		label: 'Currency',
+		choices: [ 'EUR', 'USD' ],
+	};
+	const NOT_LISTED = 'Choose one of the listed options.';
+
+	const dismiss = () =>
+		act( async () => {
+			fireEvent.click( queryNotice().querySelector( 'button' ) );
+		} );
+
+	it( 'says which field a waiting save is held by', async () => {
+		const memory = createMemoryStore( { currency: 'GBP' } );
+		await renderApp( {
+			memory,
+			sockets: [ name, currency ],
+			autosave: true,
+			withSaveButton: false,
+		} );
+		await wait( 5000 );
+		// Nothing was edited, so no save is waiting.
+		expect( queryNotice() ).toBeNull();
+
+		await type( 'Name', 'G' );
+		await wait( 1000 );
+
+		expect( memory.calls.saveSettings ).toBe( 0 );
+		expect( queryNotice() ).toHaveClass( 'is-error' );
+		expect( queryNotice() ).toHaveTextContent(
+			'Some fields need attention: Currency'
+		);
+		expect( screen.getByText( NOT_LISTED ) ).toBeVisible();
+
+		await type( 'Currency', 'EUR' );
+		expect( queryNotice() ).toBeNull();
+		await wait( 1000 );
+		expect( memory.calls.saveSettings ).toBe( 1 );
+	} );
+
+	it( 'says so once for the same invalid fields', async () => {
+		await renderApp( {
+			memory: createMemoryStore( { currency: 'GBP' } ),
+			sockets: [ name, currency, code ],
+			autosave: true,
+		} );
+		await type( 'Name', 'G' );
+		await wait( 1000 );
+		await dismiss();
+
+		await type( 'Name', 'Gr' );
+		await wait( 5000 );
+		expect( queryNotice() ).toBeNull();
+
+		await type( 'Code', 'long' );
+		await wait( 1000 );
+		expect( queryNotice() ).toHaveTextContent( 'Currency, Code' );
+		expect( screen.getByText( TOO_LONG ) ).toBeVisible();
+
+		// Valid in between, so the same fields are news again.
+		await dismiss();
+		await type( 'Currency', 'EUR' );
+		await type( 'Code', 'ok' );
+		await wait( 1000 );
+		await type( 'Code', 'long' );
+		await wait( 1000 );
+		expect( queryNotice() ).toHaveTextContent( 'Code' );
+	} );
+
+	it( 'does not repeat what a click on Save already said', async () => {
+		await renderApp( {
+			memory: createMemoryStore( { currency: 'GBP' } ),
+			sockets: [ name, currency ],
+			autosave: true,
+		} );
+		await type( 'Name', 'G' );
+		await clickSave();
+		await dismiss();
+		await wait( 5000 );
+
+		expect( queryNotice() ).toBeNull();
 	} );
 
 	it( 'does not repeat a failed autosave until the next edit', async () => {

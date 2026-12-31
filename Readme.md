@@ -559,7 +559,7 @@ A text input stops at `maxLength`. A number beyond `min` or `max` can be typed: 
 
 **The server decides what is valid.** The checks on the screen are there to help the person. Anyone can send a request without the screen, so check every value again in PHP.
 
-**Autosave** saves one second after the last change, and once more after a save during which something was edited. It waits while a field is invalid. It shows a notice only when it fails, and then tries again only after the next edit.
+**Autosave** saves one second after the last change, and once more after a save during which something was edited. It waits while a field is invalid, also one that nobody edited, and says so as Save does: a notice names the fields, and each shows its message. The notice comes once for the same fields, and goes away when the page is valid again. A save that fails shows a notice too, and is tried again only after the next edit. A save that succeeds shows none.
 
 **An edit made during a save** is kept, and applied again when the save is done.
 

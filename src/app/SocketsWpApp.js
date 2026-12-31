@@ -23,7 +23,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import { FormContext } from '../form/context';
 import { FormProvider } from '../form/FormProvider';
 import { SocketsForm } from '../form/SocketsForm';
-import { invalidLabels } from '../form/validation';
+import { invalidIds, invalidLabels } from '../form/validation';
 import { getSectionLayout, getStore } from '../registry';
 import { getSectionEntries, getSections } from '../sections/getSections';
 import { StackLayout } from '../sections/StackLayout';
@@ -80,14 +80,20 @@ const revealMessages = ( container ) =>
 /**
  * Saves the page, when asked to and by itself, one save at a time.
  *
- * @param {Object}  form         The form, as its context gives it.
- * @param {Object}  form.store   The page's store.
- * @param {Object}  form.data    The page's values.
- * @param {boolean} form.isValid Whether the page can be saved.
- * @param {boolean} autosave     Whether changes are saved by themselves.
+ * @param {Object}   form          The form, as its context gives it.
+ * @param {Object}   form.store    The page's store.
+ * @param {Object}   form.data     The page's values.
+ * @param {Object}   form.validity The page's validity.
+ * @param {boolean}  form.isValid  Whether the page can be saved.
+ * @param {boolean}  autosave      Whether changes are saved by themselves.
+ * @param {Function} showMessages  Shows the message of each invalid field.
  * @return {{outcome: ?string, setOutcome: Function, save: Function}} The outcome to report: `saved`, `error`, or `invalid` when a save was refused.
  */
-const useSave = ( { store, data, isValid }, autosave ) => {
+const useSave = (
+	{ store, data, validity, isValid },
+	autosave,
+	showMessages
+) => {
 	const [ outcome, setOutcome ] = useState( null );
 	const [ saveCount, countSave ] = useReducer( ( count ) => count + 1, 0 );
 	// A store may take a moment to report that it is saving.
@@ -134,18 +140,26 @@ const useSave = ( { store, data, isValid }, autosave ) => {
 		countSave();
 	};
 
+	const invalidFields = invalidIds( validity ).join();
+	const reportedFields = useRef( '' );
+
+	const refuse = () => {
+		reportedFields.current = invalidFields;
+		setOutcome( 'invalid' );
+		showMessages();
+	};
+
 	latestAutosave.current = () => {
 		if ( autosave && store.isSaving && ! isPending.current ) {
 			// Someone else is saving the same record: another app on the page
 			// keeps its values in it too.
 			scheduleAutosave();
-		} else if (
-			autosave &&
-			store.hasUnsavedEdits &&
-			isValid &&
-			canSave()
-		) {
-			send( true );
+		} else if ( autosave && store.hasUnsavedEdits && canSave() ) {
+			if ( isValid ) {
+				send( true );
+			} else if ( invalidFields !== reportedFields.current ) {
+				refuse();
+			}
 		}
 	};
 
@@ -182,6 +196,7 @@ const useSave = ( { store, data, isValid }, autosave ) => {
 
 	useEffect( () => {
 		if ( isValid ) {
+			reportedFields.current = '';
 			setOutcome( ( current ) =>
 				current === 'invalid' ? null : current
 			);
@@ -202,7 +217,7 @@ const useSave = ( { store, data, isValid }, autosave ) => {
 			if ( isValid ) {
 				send( false );
 			} else {
-				setOutcome( 'invalid' );
+				refuse();
 			}
 		},
 	};
@@ -250,17 +265,12 @@ function LoadedPage( { options } ) {
 		),
 	} = options;
 	const form = useContext( FormContext );
-	const { appId, store, compiled, data, onChange, validity, isValid } = form;
-	const { outcome, setOutcome, save } = useSave( form, autosave );
+	const { appId, store, compiled, data, onChange, validity } = form;
 	const content = useRef();
+	const { outcome, setOutcome, save } = useSave( form, autosave, () =>
+		revealMessages( content.current )
+	);
 	const Layout = resolveLayout( appId, sections || 'stack' );
-
-	const onSave = () => {
-		save();
-		if ( ! isValid ) {
-			revealMessages( content.current );
-		}
-	};
 
 	const messages = {
 		saved: savedMessage,
@@ -279,7 +289,7 @@ function LoadedPage( { options } ) {
 				withSaveButton && (
 					<Button
 						variant="primary"
-						onClick={ onSave }
+						onClick={ save }
 						disabled={ store.isSaving }
 						__next40pxDefaultSize
 					>

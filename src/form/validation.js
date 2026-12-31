@@ -119,9 +119,24 @@ export function rowValidity( validity, repeaterId, index ) {
 	return children && stripPrefix( children, getPrefix( rowId ) );
 }
 
-const isInvalid = ( { children, ...rules } ) =>
-	Object.values( rules ).some( ( { type } ) => type === 'invalid' ) ||
-	Object.values( children ?? {} ).some( isInvalid );
+const breaksRule = ( { children, ...rules } ) =>
+	Object.values( rules ).some( ( { type } ) => type === 'invalid' );
+
+const isInvalid = ( rules ) =>
+	breaksRule( rules ) ||
+	Object.values( rules.children ?? {} ).some( isInvalid );
+
+/**
+ * Tells one set of invalid fields from another.
+ *
+ * @param {Object} [validity] The validity of a form.
+ * @return {string[]} The ids of the invalid fields, those in repeater rows included.
+ */
+export const invalidIds = ( validity = {} ) =>
+	Object.entries( validity ).flatMap( ( [ id, rules ] ) => [
+		...( breaksRule( rules ) ? [ id ] : [] ),
+		...invalidIds( rules.children ),
+	] );
 
 /**
  * Names what needs attention.
