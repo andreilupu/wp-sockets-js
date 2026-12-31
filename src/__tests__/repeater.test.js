@@ -477,3 +477,152 @@ describe( 'repeater', () => {
 		expect( getValues().rows ).toEqual( [ { a: 'x', c: 'y' }, {} ] );
 	} );
 } );
+
+describe( 'repeater in a panel modal', () => {
+	// Writes a sibling, then itself, in one handler.
+	const Pair = ( { value, onChange } ) => {
+		const [ sibling, setSibling ] = useSocketValue( 'a' );
+		const write = () => {
+			setSibling( 'sibling' );
+			onChange( 'own' );
+		};
+		return createElement(
+			'button',
+			{ onClick: write },
+			`Pair ${ sibling } ${ value }`
+		);
+	};
+	registerFieldType( APP, 'pair', { edit: Pair } );
+
+	const pair = [ text( 'a' ), { id: 'c', type: 'pair' } ];
+	const written = { a: 'sibling', c: 'own' };
+
+	const openModal = async ( children, rows, others = [] ) => {
+		const result = await renderForm(
+			[
+				...others,
+				{
+					type: 'group',
+					label: 'Panel',
+					layout: { type: 'panel', openAs: 'modal' },
+					children: [ repeater( children ) ],
+				},
+			],
+			{ initial: { rows } }
+		);
+		await userEvent.click(
+			screen.getByRole( 'button', { name: /Panel/ } )
+		);
+		return result;
+	};
+	const clickPair = ( index = 0 ) =>
+		fireEvent.click( screen.getAllByText( /^Pair/ )[ index ] );
+
+	it( 'keeps both of two writes in one handler once applied', async () => {
+		const rows = [ { a: '1', x: 'keep' }, { a: '2' } ];
+		const { getValues } = await openModal( pair, rows );
+
+		clickPair();
+
+		expect( screen.getByText( 'Pair sibling own' ) ).toBeInTheDocument();
+		expect( getValues() ).toEqual( { rows } );
+		clickButton( 'Apply' );
+		expect( getValues() ).toEqual( {
+			rows: [ { x: 'keep', ...written }, { a: '2' } ],
+		} );
+	} );
+
+	it( 'stores neither write when cancelled', async () => {
+		const rows = [ { a: '1' } ];
+		const { getValues } = await openModal( pair, rows );
+
+		clickPair();
+		clickButton( 'Cancel' );
+
+		expect( getValues() ).toEqual( { rows } );
+	} );
+
+	it( 'keeps both writes in a row added in the modal', async () => {
+		const { getValues } = await openModal( pair, [ { a: '1' } ] );
+
+		clickButton( 'Add row' );
+		clickPair( 1 );
+
+		expect( getValues() ).toEqual( { rows: [ { a: '1' } ] } );
+		clickButton( 'Apply' );
+		expect( getValues() ).toEqual( { rows: [ { a: '1' }, written ] } );
+	} );
+
+	it( 'keeps a row added and then edited in the modal', async () => {
+		const { getValues } = await openModal(
+			[ text( 'a' ) ],
+			[ { a: '1' } ]
+		);
+
+		clickButton( 'Add row' );
+		change( screen.getAllByLabelText( 'a' )[ 1 ], 'new' );
+		clickButton( 'Apply' );
+
+		expect( getValues() ).toEqual( { rows: [ { a: '1' }, { a: 'new' } ] } );
+	} );
+
+	it( 'adds a row for each of two clicks before the next render', async () => {
+		const { getValues } = await openModal( [ text( 'a' ) ], [] );
+		const button = screen.getByRole( 'button', { name: 'Add row' } );
+
+		act( () => {
+			button.click();
+			button.click();
+		} );
+		clickButton( 'Apply' );
+
+		expect( getValues() ).toEqual( { rows: [ {}, {} ] } );
+	} );
+
+	it( 'keeps both writes in a repeater inside a repeater', async () => {
+		const rows = [ { t: '1' }, { t: '2', inner: [ { a: '2.1' } ] } ];
+		const { getValues } = await openModal(
+			[
+				text( 't' ),
+				{
+					id: 'inner',
+					type: 'repeater',
+					label: 'Inner',
+					children: pair,
+				},
+			],
+			rows
+		);
+		const second = screen.getAllByRole( 'group', { name: 'Inner' } )[ 1 ];
+
+		fireEvent.click( within( second ).getByText( 'Add row' ) );
+		clickPair( 1 );
+
+		expect( getValues() ).toEqual( { rows } );
+		clickButton( 'Apply' );
+		expect( getValues() ).toEqual( {
+			rows: [ { t: '1' }, { t: '2', inner: [ { a: '2.1' }, written ] } ],
+		} );
+	} );
+
+	it( 'still writes a field of the page to the store', async () => {
+		const Outward = () => {
+			const [ , setPage ] = useSocketValue( 'page' );
+			return createElement(
+				'button',
+				{ onClick: () => setPage( 'written' ) },
+				'Outward'
+			);
+		};
+		registerFieldType( APP, 'outward', { edit: Outward } );
+		const { getValues } = await openModal(
+			[ { id: 'c', type: 'outward' } ],
+			[ {} ],
+			[ text( 'page' ) ]
+		);
+
+		fireEvent.click( screen.getByText( 'Outward' ) );
+
+		expect( getValues() ).toEqual( { page: 'written', rows: [ {} ] } );
+	} );
+} );

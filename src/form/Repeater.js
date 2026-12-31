@@ -69,18 +69,45 @@ const useRowKeys = ( count ) => {
 };
 
 /**
+ * How to read and write the item a repeater was given.
+ *
+ * A panel modal gives a draft, which DataForms keeps to itself and which is as
+ * old as the last render. So the latest one is kept here, for a second write in
+ * the same handler to build on the first.
+ *
+ * @param {Object}   form     The form the repeater is in.
+ * @param {Object}   data     The item the repeater was given.
+ * @param {Function} onChange Takes the edited part of that item.
+ * @return {{data: Object, getItem: Function, onChange: Function}} The item as of this render, how to get the latest one, and how to edit it.
+ */
+const useItem = ( form, data, onChange ) => {
+	const draft = useRef();
+	draft.current = data;
+
+	return data === form.data
+		? { data, getItem: form.getItem, onChange }
+		: {
+				data,
+				getItem: () => draft.current,
+				onChange: ( edits ) => {
+					draft.current = { ...draft.current, ...edits };
+					onChange( edits );
+				},
+		  };
+};
+
+/**
  * Draws one row with a form of its own.
  *
  * @param {Object}   props          The component props.
  * @param {Object}   props.socket   The repeater's config.
  * @param {number}   props.index    Which row.
- * @param {Object}   props.data     The item the repeater was given.
- * @param {Function} props.onChange Takes the edited part of that item.
+ * @param {Object}   props.item     The item the repeater was given, as `useItem` gives it.
  * @param {Object}   props.validity The repeater's validity.
  * @param {Function} props.onRemove Removes the row.
  * @return {Object} The rendered row.
  */
-function RepeaterRow( { socket, index, data, onChange, validity, onRemove } ) {
+function RepeaterRow( { socket, index, item, validity, onRemove } ) {
 	const form = useContext( FormContext );
 	const { appId } = form;
 	const { scope } = form.compiled;
@@ -94,11 +121,13 @@ function RepeaterRow( { socket, index, data, onChange, validity, onRemove } ) {
 	);
 	const rowForm = {
 		...form,
+		...item,
 		compiled,
 		fieldStore: createFieldStore( {
 			compiled,
-			getItem: form.getItem,
-			store: form.store,
+			getItem: item.getItem,
+			// On the page this writes to its store.
+			store: { setSettings: item.onChange },
 			parent: form.fieldStore,
 		} ),
 	};
@@ -108,8 +137,8 @@ function RepeaterRow( { socket, index, data, onChange, validity, onRemove } ) {
 			<FormContext.Provider value={ rowForm }>
 				<SocketsForm
 					compiled={ compiled }
-					data={ data }
-					onChange={ onChange }
+					data={ item.data }
+					onChange={ item.onChange }
 					validity={ rowValidity( validity, socket.id, index ) }
 				/>
 			</FormContext.Provider>
@@ -147,6 +176,7 @@ export function RepeaterEdit( {
 } ) {
 	const form = useContext( FormContext );
 	const { socket } = form.compiled.byId[ field.id ];
+	const item = useItem( form, data, onChange );
 	const rows = field.getValue( { item: data } );
 	const { keys, removeKey } = useRowKeys( rows.length );
 	const addButton = useRef();
@@ -156,13 +186,12 @@ export function RepeaterEdit( {
 	);
 
 	const updateRows = ( update ) => {
-		// The latest item, or a panel modal's draft: see `CustomEdit`.
-		const item = data === form.data ? form.getItem() : data;
+		const latest = item.getItem();
 
-		onChange(
+		item.onChange(
 			field.setValue( {
-				item,
-				value: update( field.getValue( { item } ) ),
+				item: latest,
+				value: update( field.getValue( { item: latest } ) ),
 			} )
 		);
 	};
@@ -205,8 +234,7 @@ export function RepeaterEdit( {
 					key={ keys[ index ] }
 					socket={ socket }
 					index={ index }
-					data={ data }
-					onChange={ onChange }
+					item={ item }
 					validity={ validity }
 					onRemove={ () => removeRow( index ) }
 				/>
