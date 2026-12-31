@@ -755,7 +755,7 @@ createSocketsWpRoot( 'my_gallery', {
 } );
 ```
 
-`type: 'number'` tells the page to check the value as a number, with the socket's `min` and `max`. The component receives the result as `validity` and shows it itself.
+`type: 'number'` tells the page to read the value as a number, so that a stored `"80"` arrives as 80, and to check it with the socket's `min` and `max`. The component receives the result as `validity` and shows it itself.
 
 ### A store of your own
 

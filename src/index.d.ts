@@ -52,7 +52,11 @@ export interface PageOptions {
 /** What the `render` of a field type receives. */
 export interface FieldRenderProps< Value = any, Config = Socket > {
 	socket: Config;
-	/** The stored value or the default, `undefined` without either. */
+	/**
+	 * The stored value or the default. With a `type` declared it is read as that
+	 * type: `null` for a number that is cleared or not stored, `''` for such a
+	 * text. Without a `type` it is as stored, `undefined` when there is none.
+	 */
 	value?: Value;
 }
 
@@ -68,6 +72,7 @@ export interface FieldEditProps< Value = any, Config = Socket >
 export interface FieldType {
 	edit?: ComponentType< FieldEditProps< any, any > >;
 	render?: ComponentType< FieldRenderProps< any, any > >;
+	/** The DataForms type: how the value is read, checked and formatted. */
 	type?: string;
 	control?: string;
 }

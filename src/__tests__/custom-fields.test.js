@@ -178,8 +178,9 @@ describe( 'custom fields', () => {
 	);
 
 	it.each( [
-		[ 'text', [ {}, {}, {} ], '3 rows' ],
-		[ 'text', { a: 1, b: 2 }, '2 values' ],
+		// Not text, so shown as nothing, as in a built-in field.
+		[ 'text', [ {}, {}, {} ], '' ],
+		[ 'text', { a: 1, b: 2 }, '' ],
 		[ 'array', [ {}, {}, {} ], '3 rows' ],
 		[ 'array', [ 'a', 'b' ], 'a, b' ],
 		[ 'array', 'abc', 'abc' ],
@@ -191,10 +192,10 @@ describe( 'custom fields', () => {
 		[ 'number', 4, '4.00' ],
 		[ 'boolean', true, 'True' ],
 		[ 'password', 'secret', '••••••••' ],
-		[ 'password', [ 'key-one', 'key-two' ], '2 rows' ],
-		[ 'password', { 0: 'key-one', 2: 'key-two' }, '2 rows' ],
-		[ 'password', { a: 'key-one', b: 'key-two' }, '2 values' ],
-		[ 'text', [ 'a', 'b' ], 'a, b' ],
+		[ 'password', [ 'key-one', 'key-two' ], '' ],
+		[ 'password', { 0: 'key-one', 2: 'key-two' }, '' ],
+		[ 'password', { a: 'key-one', b: 'key-two' }, '' ],
+		[ 'text', [ 'a', 'b' ], '' ],
 		[ 'color', '#ff0000', '#ff0000' ],
 		[ 'text', undefined, '' ],
 	] )(
@@ -216,9 +217,11 @@ describe( 'custom fields', () => {
 	);
 
 	it( 'keeps the values of a password list out of the document', async () => {
-		registerFieldType( APP, 'typed', { edit: Edit, type: 'password' } );
+		const appId = 'password-list';
+		registerFieldType( appId, 'password', { edit: Edit } );
 
-		await renderForm( [ { id: 'f', type: 'typed', readOnly: true } ], {
+		await renderForm( [ { id: 'f', type: 'password', readOnly: true } ], {
+			appId,
 			initial: { f: [ 'key-one', 'key-two' ] },
 		} );
 
@@ -331,8 +334,8 @@ describe( 'custom fields', () => {
 		[ { edit: Edit }, '', '' ],
 		[ { edit: Edit }, null, '' ],
 		[ { edit: Edit }, undefined, '' ],
-		[ { edit: Edit }, [ 's3cret', 'other' ], '2 rows' ],
-		[ { edit: Edit }, { a: 's3cret', b: 'other' }, '2 values' ],
+		[ { edit: Edit }, [ 's3cret', 'other' ], '' ],
+		[ { edit: Edit }, { a: 's3cret', b: 'other' }, '' ],
 	] )(
 		'masks a read-only type declared as a password, with choices, registered with %j: %j',
 		async ( definition, value, text ) => {
@@ -561,6 +564,85 @@ describe( 'custom fields', () => {
 			expect( screen.getByLabelText( 'F' ) ).toBe( input );
 		}
 	);
+} );
+
+describe( 'a custom field with a type', () => {
+	const received = {};
+
+	registerFieldType( APP, 'raw', {
+		edit: ( { value } ) => {
+			received.raw = value;
+			return null;
+		},
+	} );
+
+	const renderTyped = ( type, stored, socket ) => {
+		registerFieldType( APP, 'typed', {
+			type,
+			edit: ( { value, onChange, validity } ) => {
+				Object.assign( received, { value, onChange, validity } );
+				return null;
+			},
+		} );
+		return renderForm( [ { id: 'f', type: 'typed', ...socket } ], {
+			initial: stored === undefined ? {} : { f: stored },
+		} );
+	};
+
+	it.each( [
+		[ 'number', '80', 80 ],
+		[ 'number', 'abc', null ],
+		[ 'number', undefined, null ],
+		[ 'integer', '5', 5 ],
+		[ 'boolean', '1', true ],
+		[ 'boolean', 'on', true ],
+		[ 'boolean', 'true', true ],
+		[ 'boolean', '0', false ],
+		[ 'boolean', undefined, false ],
+		[ 'text', 5, '5' ],
+		[ 'text', undefined, '' ],
+		[ 'date', '2026-01-02', '2026-01-02' ],
+		[ 'array', [ 'a' ], [ 'a' ] ],
+		[ 'array', undefined, undefined ],
+		[ 'media', 42, 42 ],
+	] )(
+		'gets the value as a built-in field would: %s, stored %j',
+		async ( type, stored, value ) => {
+			const { getForm, getValues } = await renderTyped( type, stored );
+
+			expect( received.value ).toEqual( value );
+			expect( received.validity ).toBeUndefined();
+			expect( getForm().isValid ).toBe( true );
+			// Reading does not rewrite what is stored.
+			expect( getValues() ).toEqual(
+				stored === undefined ? {} : { f: stored }
+			);
+		}
+	);
+
+	it( 'gets the default, read by its type, when nothing is stored', async () => {
+		const { getValues } = await renderTyped( 'number', undefined, {
+			default: '80',
+		} );
+
+		expect( received.value ).toBe( 80 );
+		expect( getValues() ).toEqual( {} );
+	} );
+
+	it( 'is checked as its type, with its limits', async () => {
+		const { getForm } = await renderTyped( 'number', '80', { max: 50 } );
+
+		expect( received.validity ).toHaveProperty( 'max' );
+		expect( getForm().isValid ).toBe( false );
+	} );
+
+	it( 'gets the stored value as it is without a type', async () => {
+		await renderForm( [ { id: 'f', type: 'raw' } ], {
+			initial: { f: '80' },
+		} );
+
+		expect( received.raw ).toBe( '80' );
+	} );
 } );
 
 describe( 'page form', () => {

@@ -36,7 +36,7 @@ A few words used throughout:
 |---|---|
 | `edit` | A React component that edits the value. |
 | `render` | A React component that shows the value without editing it. Optional. |
-| `type` | The DataForms type whose checks and formatting apply, such as `number`, `date` or `email`. Optional. |
+| `type` | The DataForms type of the value, such as `number`, `date` or `email`. It decides how the value is read, checked and formatted. Optional. |
 | `control` | The name of a DataForms control, to use instead of an `edit` component. |
 
 Without `edit`, the field is drawn by DataForms: `{ type: 'telephone' }` is a complete field type.
@@ -48,7 +48,7 @@ An `edit` component receives four props and nothing else:
 | Prop | Meaning |
 |---|---|
 | `socket` | The socket's whole config, with any keys of your own. |
-| `value` | The current value. `undefined` when nothing is stored and there is no `default`. |
+| `value` | The current value, or the `default` when nothing is stored. Its form depends on the declared `type`, see below. |
 | `onChange( value )` | Stores the new value as an edit. It is saved with the page. |
 | `validity` | What is wrong with the value, or `undefined`. |
 
@@ -56,7 +56,7 @@ An `edit` component receives four props and nothing else:
 
 - **The label, the description and the messages.** Draw `socket.label` and `socket.description` yourself. `validity` is an object with one entry for each check that failed, such as `{ max: { type: 'invalid', message: 'Value is above the maximum.' } }`. If you do not show the message, the person only sees the field's name in the notice after pressing Save.
 - **What is checked.** Without a `type` nothing is. With one, the checks of that DataForms type apply, together with those of `min`, `max` and `maxLength` that the type knows. `choices` are never checked for you.
-- **The form of the value.** You get the stored value as it is. A built-in `number` reads a stored `"5"` as 5; your component gets `"5"`, even with `type: 'number'`.
+- **The form of the value.** With a `type`, you get what a built-in field of that type would get. For `number`, a stored `"5"` arrives as 5, and for `boolean`, `"1"`, `"on"` and `"true"` arrive as `true`. When nothing is stored and there is no `default`, or when the value is cleared, you get `null` for `number` and `integer`, `false` for `boolean`, and `''` for the types that hold text. Note that a default such as `{ value = 0 }` in your component's props does not replace `null`. **Without a `type`** you get the stored value as it is, and `undefined` when there is none; so also with the types `array` and `media`, which hold lists and objects. Reading a value never rewrites what is stored.
 - **Clearing.** Never call `onChange( undefined )`. JSON leaves out keys that are `undefined`, so the server would not hear about the change. Send `null` for a number and `''` for text or a choice.
 
 If a component throws an error, a notice takes its place and the rest of the page keeps working.
@@ -131,7 +131,7 @@ Without a `render`, a field with an `edit` of its own is shown like this:
 | a list of rows | "3 rows" |
 | an object | "3 values" |
 
-**Passwords.** A field whose socket type is `password`, or whose registration has `type: 'password'`, never shows its value when it is read-only. A single value becomes a mask. For a list or an object only a count is shown ("3 rows", "3 values"), and only if the field has its own `edit` or a type that holds lists; otherwise nothing is shown. But a `render` that you register is used as given and receives the real value, so hiding it is then your job.
+**Passwords.** A field whose socket type is `password`, or whose registration has `type: 'password'`, never shows its value when it is read-only. A single value becomes a mask. For a list or an object only a count is shown ("3 rows", "3 values"), and only if the registration declares no `type` or one that holds lists; otherwise nothing is shown. But a `render` that you register is used as given and receives the real value, so hiding it is then your job.
 
 ### Replacing a built-in type
 
@@ -398,11 +398,12 @@ import { AnglePickerControl } from '@wordpress/components';
 
 const { registerFieldType } = window.WPSockets;
 
-function AngleEdit( { socket, value = 0, onChange } ) {
+function AngleEdit( { socket, value, onChange } ) {
 	return (
 		<AnglePickerControl
 			label={ socket.label }
-			value={ value }
+			// It is `null` when nothing is stored.
+			value={ value ?? 0 }
 			onChange={ onChange }
 		/>
 	);

@@ -14,7 +14,7 @@ import { __ } from '@wordpress/i18n';
  * Internal dependencies.
  */
 import { asyncChoices, toElements } from '../fields/choices';
-import { CONTROLS, isPassword, resolveType } from '../fields/types';
+import { CONTROLS, isPassword, resolveType, valueKind } from '../fields/types';
 import { normalizeValue, toStoredValue } from '../fields/values';
 import { getFieldType } from '../registry';
 import { warnOnce } from '../utils/warn-once';
@@ -199,6 +199,7 @@ const createNumberCheck = ( socket, type ) => {
 const compileField = ( socket, definition, scope ) => {
 	const { id, readOnly } = socket;
 	const { kind, type, textual } = definition ?? { kind: 'custom' };
+	const storedKind = valueKind( { kind, type } );
 	const valueType = {
 		numeric: NUMERIC_TYPES.includes( type ),
 		textual,
@@ -218,7 +219,7 @@ const compileField = ( socket, definition, scope ) => {
 		choices: choices.current(),
 	} );
 	const getValue = ( { item } ) =>
-		normalizeValue( kind, scope.get( item )[ id ], getRules() );
+		normalizeValue( storedKind, scope.get( item )[ id ], getRules() );
 
 	const field = {
 		id,
@@ -231,7 +232,7 @@ const compileField = ( socket, definition, scope ) => {
 		getValue,
 		setValue: ( { item, value } ) =>
 			scope.set( item, {
-				[ id ]: toStoredValue( kind, value, getRules() ),
+				[ id ]: toStoredValue( storedKind, value, getRules() ),
 			} ),
 	};
 

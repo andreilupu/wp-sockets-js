@@ -2,11 +2,12 @@ import { AnglePickerControl } from '@wordpress/components';
 
 const { registerFieldType } = window.WPSockets;
 
-function AngleEdit( { socket, value = 0, onChange } ) {
+function AngleEdit( { socket, value, onChange } ) {
 	return (
 		<AnglePickerControl
 			label={ socket.label }
-			value={ value }
+			// It is `null` when nothing is stored.
+			value={ value ?? 0 }
 			onChange={ onChange }
 		/>
 	);

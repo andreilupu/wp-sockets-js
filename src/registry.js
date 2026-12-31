@@ -32,7 +32,7 @@ const getApp = ( appId ) => {
  * @param {Object}   definition           At least one of `edit`, `control` and `type`.
  * @param {Function} [definition.edit]    Component that edits the value.
  * @param {Function} [definition.render]  Component that shows the value.
- * @param {string}   [definition.type]    DataForms type to validate and format as.
+ * @param {string}   [definition.type]    DataForms type to read, validate and format as.
  * @param {string}   [definition.control] Built-in DataForms control to use.
  */
 export function registerFieldType( appId, name, definition ) {

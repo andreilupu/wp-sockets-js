@@ -62,6 +62,19 @@ const kindOfType = ( type ) => {
 	return [ 'array', 'media' ].includes( type ) ? 'custom' : 'text';
 };
 
+/**
+ * How the value of a field is read and stored. A component of the app gets what
+ * a built-in field of its declared type would; without one, or with a type that
+ * holds lists or objects, the value is left as it is.
+ *
+ * @param {Object} definition        What the socket resolved to.
+ * @param {string} definition.kind   Its kind.
+ * @param {string} [definition.type] Its DataForms type.
+ * @return {string} The kind, as `normalizeValue` takes it.
+ */
+export const valueKind = ( { kind, type } ) =>
+	kind === 'custom' && type ? kindOfType( type ) : kind;
+
 const hasChoices = ( socket ) =>
 	Array.isArray( socket.choices ) || typeof socket.choices === 'function';
 
