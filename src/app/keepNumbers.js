@@ -7,8 +7,14 @@
  * would write to the store.
  */
 
-// Not an input of a plugin's own component.
-const isNumberControl = ( input ) =>
+/**
+ * Tells the number control of DataForms from an input of a plugin's own
+ * component.
+ *
+ * @param {HTMLElement} input A form control.
+ * @return {boolean} Whether it is one.
+ */
+export const isNumberControl = ( input ) =>
 	input.type === 'number' &&
 	!! input.closest( '.dataviews-validated-control' );
 

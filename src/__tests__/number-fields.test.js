@@ -33,6 +33,30 @@ const renderNumber = async ( socket, initial ) => {
 	return { ...memory, input: screen.getByLabelText( 'N' ) };
 };
 
+const renderPair = async ( typed ) => {
+	const memory = createMemoryStore( { n: 0, code: 'long' } );
+
+	await renderAsync(
+		<SocketsWpApp
+			id="numbers"
+			sockets={ [
+				{ id: 'n', type: 'number', label: 'N', min: 0 },
+				{ id: 'code', type: 'text', label: 'Code', maxLength: 3 },
+			] }
+			options={ { store: memory.useStore, withSaveButton: true } }
+		/>
+	);
+
+	const input = screen.getByLabelText( 'N' );
+
+	// Without leaving it: React then moves the browser's count of steps along.
+	await act( async () => {
+		input.focus();
+		fireEvent.change( input, { target: { value: typed } } );
+	} );
+	return { ...memory, input };
+};
+
 const writes = ( { calls } ) => calls.setSetting + calls.setSettings;
 
 const visit = async ( input, keys = '' ) => {
@@ -199,4 +223,26 @@ it( "leaves a custom field's own input alone", async () => {
 
 	expect( onBlur ).toHaveBeenCalledWith( false );
 	expect( onKeyDown ).toHaveBeenCalledWith( 'Enter' );
+} );
+
+describe( 'a refused save', () => {
+	it( 'shows no message of the browser for a number that is accepted', async () => {
+		const { input } = await renderPair( '1.125' );
+
+		await clickSave();
+
+		// The browser counts steps, and has a message for this one.
+		expect( input.validity.stepMismatch ).toBe( true );
+		expect( screen.getByText( 'Value is too long.' ) ).toBeVisible();
+		expect(
+			input.closest( '.dataviews-validated-control' ).textContent
+		).toBe( 'N' );
+	} );
+
+	it( 'shows the message of the package for one that is not', async () => {
+		await renderPair( '-1.125' );
+		await clickSave();
+
+		expect( screen.getByText( BELOW ) ).toBeVisible();
+	} );
 } );

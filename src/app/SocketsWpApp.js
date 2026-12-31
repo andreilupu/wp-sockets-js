@@ -32,7 +32,7 @@ import { useOptionStore } from '../stores/useOptionStore';
 import { useRestStore } from '../stores/useRestStore';
 import { useUserStore } from '../stores/useUserStore';
 import { warnOnce } from '../utils/warn-once';
-import { keepNumbers } from './keepNumbers';
+import { isNumberControl, keepNumbers } from './keepNumbers';
 
 const BUILT_IN_STORES = new Map( [
 	[ 'option', useOptionStore ],
@@ -60,6 +60,14 @@ const resolveLayout = ( appId, name ) => {
 	return Layout ?? StackLayout;
 };
 
+// The browser counts the steps of a number, and the package does not. Whatever
+// the package finds wrong is a custom message.
+const isAccepted = ( input ) =>
+	input.validity.valid ||
+	( isNumberControl( input ) &&
+		input.validity.stepMismatch &&
+		! input.validity.customError );
+
 /**
  * Makes DataForms show the messages of fields nobody has touched. Its controls
  * show theirs on an `invalid` event; its own hook for this is not exported.
@@ -70,7 +78,7 @@ const revealMessages = ( container ) =>
 	container
 		.querySelectorAll( 'input, textarea, select' )
 		.forEach( ( input ) => {
-			if ( input.willValidate && ! input.validity.valid ) {
+			if ( input.willValidate && ! isAccepted( input ) ) {
 				input.dispatchEvent(
 					new Event( 'invalid', { cancelable: true } )
 				);
