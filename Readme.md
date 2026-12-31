@@ -551,7 +551,7 @@ With neither `withSaveButton` nor `autosave`, nothing is ever saved.
 
 ## Saving and checking
 
-While the values are loading the page shows a spinner. If they cannot be loaded it shows an error. In both cases there is no form and no Save button.
+While the values are loading the page shows a spinner. If they cannot be loaded it shows an error, with the store's own message under it, and writes that error to the browser's console. In both cases there is no form and no Save button.
 
 **What is checked.** Before a save the page checks `min`, `max`, `maxLength`, that a chosen value is one of `choices`, and what DataForms checks for the type itself, such as the form of an email address. The form of a `url` is not: for a malformed address the control shows the browser's own error, but Save still sends the value. An empty field is valid. Every section counts, also a tab that is not open, and every repeater row. If something is wrong, Save sends nothing and shows a notice that names the fields; each field then shows its own message.
 
@@ -574,6 +574,8 @@ A text input stops at `maxLength`. A number beyond `min` or `max` can be typed: 
 | `rest` | a REST route of your own | only the changed values |
 
 Because `option` and `user` send everything, a save also puts back old values of fields that someone else changed since the page was loaded. `rest` does not have this problem.
+
+A save with nothing edited sends no request with any of the three, and counts as a save that succeeded: the page says "Settings saved.".
 
 All three ignore edits while the values are loading and after a failed load. `saveSettings()` then sends nothing and resolves to `false`.
 
@@ -604,13 +606,13 @@ add_action( 'init', function () {
 } );
 ```
 
-The second argument is the option's name, and has to be the app id.
+The second argument is the option's name, and has to be the app id. If the option is not registered in this way, the page shows an error that names it, and no form.
 
 You can set `'additionalProperties' => true` in the schema instead of listing the fields. WordPress then accepts any key with any value, so check the values yourself in a `sanitize_callback`. The Composer package registers the option for you in this way, and checks each field itself.
 
 ### `user`
 
-It reads and writes a field named by the app id on the REST record of the current user. The field sits next to `name` and `email`, not inside `meta`, so `register_meta()` is not enough. Add the field yourself:
+It reads and writes a field named by the app id on the REST record of the current user. The field sits next to `name` and `email`, not inside `meta`, so `register_meta()` is not enough. Without the field the page shows an error that names it, and no form. Add it yourself:
 
 ```php
 add_action( 'rest_api_init', function () {

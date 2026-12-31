@@ -27,11 +27,12 @@ const pendingSaves = new Set();
  * @param {number}  [options.recordId]  The record's id; the site has none.
  * @param {boolean} [options.isLoading] Whether it is not known yet which record to use.
  * @param {*}       [options.loadError] Why it cannot be known which record to use.
+ * @param {string}  options.missing     What to say when the record has no key for the app.
  * @return {Object} The store.
  */
 export function useEntityStore(
 	appId,
-	{ name, recordId, isLoading = false, loadError = null }
+	{ name, recordId, isLoading = false, loadError = null, missing }
 ) {
 	const registry = useRegistry();
 	const isRecordKnown = ! isLoading && ! loadError;
@@ -40,6 +41,9 @@ export function useEntityStore(
 		isRecordKnown
 			? select( coreStore ).getEntityRecord( 'root', name, recordId )
 			: undefined;
+	// WordPress gives a registered option or field also when nothing is stored.
+	// It ignores a key it does not know, and a save of one looks like a success.
+	const isRegistered = ( record ) => !! record && appId in record;
 	const getEdits = ( select ) =>
 		select( coreStore ).getEntityRecordEdits( 'root', name, recordId )?.[
 			appId
@@ -61,6 +65,7 @@ export function useEntityStore(
 				stored: record?.[ appId ],
 				edits,
 				hasRecord: !! record,
+				hasValues: isRegistered( record ),
 				hasFinished: hasFinishedResolution( ...resolution ),
 				error: getResolutionError( ...resolution ),
 				isSaving: select( coreStore ).isSavingEntityRecord(
@@ -74,19 +79,22 @@ export function useEntityStore(
 		[ appId, name, recordId, isRecordKnown ]
 	);
 
-	const { hasRecord, hasFinished, error } = status;
+	const { hasRecord, hasValues, hasFinished, error } = status;
 	const recordError = useMemo( () => {
 		if ( ! hasFinished ) {
 			return null;
 		}
+		if ( error || hasValues ) {
+			return error;
+		}
 		// When the site's configuration cannot be loaded, core-data ends without
 		// an error and without a record.
-		return error || hasRecord
-			? error
-			: new Error(
-					__( 'The settings could not be loaded.', 'wp-sockets' )
-			  );
-	}, [ hasRecord, hasFinished, error ] );
+		return new Error(
+			hasRecord
+				? missing
+				: __( 'The settings could not be loaded.', 'wp-sockets' )
+		);
+	}, [ hasRecord, hasValues, hasFinished, error, missing ] );
 
 	const getStored = () => getRecord( registry.select )?.[ appId ];
 	const getPendingSaves = () =>
@@ -105,7 +113,7 @@ export function useEntityStore(
 
 	// The whole object is written, so writing before the stored values are known
 	// would replace them.
-	const canWrite = () => !! getRecord( registry.select );
+	const canWrite = () => isRegistered( getRecord( registry.select ) );
 
 	const edit = ( values, options ) =>
 		registry
@@ -131,6 +139,11 @@ export function useEntityStore(
 	const saveSettings = async () => {
 		if ( ! canWrite() ) {
 			return false;
+		}
+		// Every value is sent, so a save without edits could only undo what
+		// someone else changed.
+		if ( ! getEdits( registry.select ) && ! getPendingSaves().length ) {
+			return true;
 		}
 
 		const values = getValues();

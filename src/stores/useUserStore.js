@@ -4,7 +4,7 @@
 import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 
 /**
  * Internal dependencies.
@@ -49,5 +49,13 @@ export function useUserStore( appId ) {
 		recordId: userId,
 		isLoading: ! userId && ! hasFinished,
 		loadError,
+		missing: sprintf(
+			// translators: %s: The name of a field of the user.
+			__(
+				'WordPress does not offer the user field "%s". It must be registered with register_rest_field().',
+				'wp-sockets'
+			),
+			appId
+		),
 	} );
 }

@@ -276,7 +276,7 @@ A store loads and saves the values of a page. It is a React hook that is called 
 | Key | Meaning |
 |---|---|
 | `isLoading` | `true` until the stored values have arrived. |
-| `loadError` | The error if loading failed. Otherwise empty. |
+| `loadError` | The error if loading failed. Otherwise empty. The page shows its `message` and writes the error to the console. |
 | `getSetting( id )` | The current value, edited or stored. `undefined` when nothing is stored, `null` for a number that was cleared. |
 | `setSetting( id, value )` | Edits one value. |
 | `setSettings( values )` | Edits several values in one step. `values` is an object keyed by id. |

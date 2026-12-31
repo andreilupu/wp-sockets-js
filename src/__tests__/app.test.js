@@ -226,14 +226,74 @@ describe( 'loading', () => {
 		expect( querySave() ).toBeNull();
 	} );
 
+	const LOAD_FAILED = 'The settings could not be loaded.';
+
+	const expectLogged = ( ...errors ) => {
+		expect( console ).toHaveErrored();
+		// eslint-disable-next-line no-console
+		expect( console.error.mock.calls ).toEqual(
+			errors.map( ( error ) => [
+				`WP Sockets (${ APP_ID }): the settings could not be loaded.`,
+				error,
+			] )
+		);
+	};
+
 	it( 'shows an error and no form when loading failed', async () => {
+		const loadError = new Error( 'No route.' );
 		await renderApp( {
-			memory: createMemoryStore( {}, { loadError: new Error( 'no' ) } ),
+			memory: createMemoryStore( {}, { loadError } ),
 		} );
 
 		expect( queryNotice() ).toHaveClass( 'is-error' );
+		expect( queryNotice() ).toHaveTextContent( LOAD_FAILED );
+		expect( queryNotice() ).toHaveTextContent( 'No route.' );
 		expect( screen.queryByLabelText( 'Name' ) ).toBeNull();
 		expect( querySave() ).toBeNull();
+		expectLogged( loadError );
+	} );
+
+	it.each( [
+		[ 'true', true ],
+		[ 'an error with the same message', new Error( LOAD_FAILED ) ],
+		[ 'an error without a message', new Error( '' ) ],
+	] )( 'shows only its own sentence for %s', async ( what, loadError ) => {
+		await renderApp( {
+			memory: createMemoryStore( {}, { loadError } ),
+		} );
+
+		expect(
+			queryNotice().querySelector( '.components-notice__content' )
+				.textContent
+		).toBe( LOAD_FAILED );
+		expectLogged( loadError );
+	} );
+
+	it( 'logs an error once, though the store makes a new one each time', async () => {
+		const { useStore } = createMemoryStore();
+		const useFailing = ( ...args ) => ( {
+			...useStore( ...args ),
+			loadError: { code: 'no', message: 'No.' },
+		} );
+		const page = () => (
+			<SocketsWpApp id={ APP_ID } options={ { store: useFailing } } />
+		);
+		const { rerender } = await renderAsync( page() );
+		await act( async () => rerender( page() ) );
+
+		expect( queryNotice() ).toHaveTextContent( 'No.' );
+		expectLogged( { code: 'no', message: 'No.' } );
+	} );
+
+	it( 'says what to do about an option that is not registered', async () => {
+		await renderOnSite(
+			<SocketsWpApp id={ APP_ID } sockets={ [ name ] } />,
+			{}
+		);
+
+		expect( queryNotice() ).toHaveTextContent( 'show_in_rest' );
+		expect( screen.queryByLabelText( 'Name' ) ).toBeNull();
+		expect( console ).toHaveErrored();
 	} );
 } );
 
@@ -365,6 +425,21 @@ describe( 'saving an invalid page', () => {
 } );
 
 describe( 'save notice', () => {
+	it( 'confirms a save with nothing edited, which sends nothing', async () => {
+		const { posts } = await renderOnSite(
+			<SocketsWpApp
+				id={ APP_ID }
+				sockets={ [ name ] }
+				options={ { withSaveButton: true } }
+			/>,
+			{ [ APP_ID ]: { name: 'Ada' } }
+		);
+		await clickSave();
+
+		expect( queryNotice() ).toHaveTextContent( SAVED );
+		expect( posts ).toEqual( [] );
+	} );
+
 	const saving = ( saveSettings ) =>
 		createMemoryStore( {}, { saveSettings } );
 

@@ -72,10 +72,16 @@ async function runExample( name, appId ) {
 }
 
 // The site settings, where the default store keeps the values. WordPress loads
-// them once for all apps, so every example's values are here from the start.
+// them once for all apps, so every example's values are here from the start. An
+// option without values is there too, as PHP sends it.
 const site = {
+	my_banner: [],
+	my_events: [],
+	my_forum: [],
 	my_gallery: { quality: 120 },
+	my_shop: [],
 	my_slider: { tilt: 30 },
+	my_theme: [],
 };
 
 /**

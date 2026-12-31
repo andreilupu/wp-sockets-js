@@ -35,7 +35,7 @@ const fail = () => {
  *
  * @param {Function} useStore The store.
  * @param {string}   path     Route of the record that holds the settings.
- * @param {Object}   options  The contract's options, plus `routes`: handlers for other requests, keyed by method and path, that replace the server's own.
+ * @param {Object}   options  The contract's options, plus `routes`: handlers for other requests, keyed by method and path, that replace the server's own, and `unregistered`: the record has no key for the app.
  * @return {Promise<Object>} The contract's `store`, `requests` and `release`, plus `calls`, every request as method and path, and `renders`, the store object of every render.
  */
 async function setup( useStore, path, options ) {
@@ -47,6 +47,7 @@ async function setup( useStore, path, options ) {
 		holdSave,
 		answer = ( values ) => values,
 		routes,
+		unregistered,
 	} = options;
 	const calls = [];
 	const requests = [];
@@ -54,7 +55,7 @@ async function setup( useStore, path, options ) {
 	const record = {
 		...( path === USER && { id: 7 } ),
 		title: 'Not ours',
-		[ APP ]: stored,
+		...( ! unregistered && { [ APP ]: stored } ),
 	};
 	const handlers = {
 		[ `OPTIONS ${ SETTINGS }` ]: () => ( {} ),
@@ -131,6 +132,55 @@ const setupUser = ( options ) => setup( useUserStore, USER, options );
 
 describeStoreContract( 'option', { setup: setupOption } );
 describeStoreContract( 'user', { setup: setupUser } );
+
+describe.each( [
+	[ 'option', setupOption, 'show_in_rest' ],
+	[ 'user', setupUser, 'register_rest_field' ],
+] )( '%s', ( name, mount, howToRegister ) => {
+	it( 'sends nothing when nothing was edited, and says it is saved', async () => {
+		const { store, requests } = await mount( { stored: { a: 'one' } } );
+		let result;
+
+		await act( async () => {
+			result = await store().saveSettings();
+		} );
+		expect( result ).toBe( true );
+
+		// Put back, so there is nothing to save either.
+		act( () => store().setSetting( 'a', 'two' ) );
+		act( () => store().setSetting( 'a', 'one' ) );
+		await act( async () => {
+			result = await store().saveSettings();
+		} );
+		expect( result ).toBe( true );
+		expect( requests ).toEqual( [] );
+	} );
+
+	it( 'reports a record that has no key for the app', async () => {
+		const { store, requests } = await mount( { unregistered: true } );
+		let result;
+
+		expect( store().isLoading ).toBe( false );
+		expect( store().loadError.message ).toContain( `"${ APP }"` );
+		expect( store().loadError.message ).toContain( howToRegister );
+
+		await act( async () => {
+			store().setSetting( 'a', 'edited' );
+			result = await store().saveSettings();
+		} );
+		expect( result ).toBe( false );
+		expect( requests ).toEqual( [] );
+		expect( store().getSetting( 'a' ) ).toBeUndefined();
+	} );
+
+	it( 'takes null for a record without values', async () => {
+		const { store } = await mount( { stored: null } );
+
+		expect( store().loadError ).toBeFalsy();
+		act( () => store().setSetting( 'a', 'edited' ) );
+		expect( store().getSetting( 'a' ) ).toBe( 'edited' );
+	} );
+} );
 
 describe( 'option', () => {
 	it( 'reports a load that failed before the settings were asked for', async () => {
@@ -247,6 +297,7 @@ describe( 'option', () => {
 			answer: () => [],
 		} );
 
+		act( () => store().setSetting( 'a', 'one' ) );
 		await act( async () => {
 			await store().saveSettings();
 		} );

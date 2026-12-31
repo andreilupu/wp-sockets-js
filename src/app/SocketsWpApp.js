@@ -234,7 +234,7 @@ const Frame = ( { title, action, children } ) => (
 	</div>
 );
 
-const ErrorFrame = ( { title, message } ) => (
+const ErrorFrame = ( { title, message, detail } ) => (
 	<Frame title={ title }>
 		<Notice
 			className="wp-sockets-app__notice"
@@ -242,6 +242,7 @@ const ErrorFrame = ( { title, message } ) => (
 			isDismissible={ false }
 		>
 			{ message }
+			{ detail && <p>{ detail }</p> }
 		</Notice>
 	</Frame>
 );
@@ -355,15 +356,31 @@ function LoadedPage( { options } ) {
 function Page( { appId, sockets, options, useStore } ) {
 	const { title, storeOptions } = options;
 	const store = useStore( appId, storeOptions ?? {} );
+	const { loadError } = store;
 
-	if ( store.loadError ) {
+	// A store may make a new error each time, so its message tells them apart.
+	const logged = useRef();
+	useEffect( () => {
+		const key = loadError ? String( loadError.message ) : undefined;
+
+		if ( loadError && key !== logged.current ) {
+			// eslint-disable-next-line no-console
+			console.error(
+				`WP Sockets (${ appId }): the settings could not be loaded.`,
+				loadError
+			);
+		}
+		logged.current = key;
+	}, [ appId, loadError ] );
+
+	if ( loadError ) {
+		const message = __( 'The settings could not be loaded.', 'wp-sockets' );
+
 		return (
 			<ErrorFrame
 				title={ title }
-				message={ __(
-					'The settings could not be loaded.',
-					'wp-sockets'
-				) }
+				message={ message }
+				detail={ loadError.message !== message && loadError.message }
 			/>
 		);
 	}
