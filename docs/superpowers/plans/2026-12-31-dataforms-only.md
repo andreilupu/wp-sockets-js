@@ -29,7 +29,7 @@
 
 Inputs the spec does not name that are most likely to bite. Each has a test in the task shown.
 
-1. **An invalid value the person cannot see or fix:** in a tab that is not open, the blocked save names the field; on a `readOnly` field it never blocks. Tasks 4 and 10.
+1. **An invalid value the person cannot see or fix:** in a tab that is not open, the blocked save names the field; on a `readOnly` field or repeater it never blocks. Tasks 4, 6 and 10.
 2. **The config array is rebuilt on every render** (`<SocketsWpApp sockets={ [ ... ] } />` inline): typing in a custom field or a repeater row keeps focus. Tasks 5 and 6.
 3. **Two writes in one event handler:** both survive, in every built-in store and inside a repeater row. Tasks 5 to 8.
 4. **PHP's empty array:** a settings object with nothing in it arrives as `[]`, and a list with gaps in its keys as an object. Both are read correctly. Tasks 3 and 8.
@@ -42,7 +42,7 @@ Where the spec meets the real DataForms 21 API or is silent. Implementers follow
 1. **Invalid stored values are shown, not replaced by the default.** PHP's abilities read an out-of-range value or an unlisted choice as the field's default. The screen cannot: the store contract does not tell a stored value from one being typed, so a number typed over `max` would jump to the default. The screen applies PHP's rules for defaults and spellings, falls back to the default only when a value cannot be read as the type at all, and shows anything else with its message.
 2. **`getSetting( id )` returns `undefined` when nothing is stored.** `null` is a cleared number, so the two must differ. Built-in stores return `undefined`; the docs say so.
 3. **A new repeater row starts with its children's declared defaults, stored.** Adding the row is the person's edit, and abilities read a row's missing key as missing, so an empty row would show values an AI client cannot see. Existing rows are never filled in.
-4. **A select gets an empty option.** DataForms' select lists only `elements`, so an empty value would look like the first choice and could never be chosen. For the `select` type and the controls `select`, `adaptiveSelect` and `combobox`, `{ value: '', label: '—' }` is put first unless a choice already has the value `''`. Radio and toggle groups get none.
+4. **A select gets an empty option.** DataForms' select lists only `elements`, so an empty value would look like the first choice and could never be chosen. So `{ value: '', label: '—' }` is put first, unless a choice already has the value `''`, for every field with choices that has no control (DataForms draws it as `adaptiveSelect`: `select`, and `text`, `number` or `integer` with `choices`) and for the controls `select`, `adaptiveSelect` and `combobox`. Any other control, such as radio or toggle group, gets none. A `number` or `integer` cleared this way stores `null`, as any cleared number.
 5. **`step` that is not a power of ten below 1:** `format.decimals` is raised to the step's own number of decimals when that is above DataForms' default of 2, so the control does not flag a valid value such as `0.125`. No `step` leaves DataForms' default.
 6. **DataForms' own limits on the control stay.** Its number control clamps to `min` and `max` on blur, and its text inputs stop at `maxLength` while typing. Messages therefore appear mostly for stored values. Not worked around.
 7. **The `custom` rule replaces a type's own check** in DataForms (`rules.custom ?? type.custom`). Set it only for choices, read-only fields and unknown types, never next to a type check that must keep working.
@@ -115,7 +115,7 @@ module.exports = ( request, options ) =>
 	);
 ```
 
-`jest.setup.js` defines `global.ResizeObserver` (a class with empty `observe`, `unobserve`, `disconnect`) and `global.TextEncoder` / `global.TextDecoder` from `util`, each only when missing. In `jest.config.js`: add `resolver: '<rootDir>/jest.resolver.js'`; `transform: { '\\.m?[jt]sx?$': require.resolve( '@wordpress/scripts/config/babel-transform' ) }`; `setupFiles` with the defaults plus `<rootDir>/jest.setup.js`; replace the `@wordpress/components` mapping by `'^@andreilupu/wp-sockets-js$': '<rootDir>/src/index.js'`; add `marked` and `parsel-js` to the package list in `transformIgnorePatterns`; rewrite the header comment to match.
+`jest.setup.js` defines `global.ResizeObserver` (a class with empty `observe`, `unobserve`, `disconnect`) and `global.TextEncoder` / `global.TextDecoder` from `util`, each only when missing. In `jest.config.js`: add `resolver: '<rootDir>/jest.resolver.js'`; `transform: { '\\.m?[jt]sx?$': require.resolve( '@wordpress/scripts/config/babel-transform' ) }`; `setupFiles` with the defaults plus `<rootDir>/jest.setup.js`; replace the `@wordpress/components` mapping by `'^@andreilupu/wp-sockets-js$': '<rootDir>/src/index.js'`; add `'<rootDir>/scripts/'` to `testPathIgnorePatterns`, because Task 13 puts a test there that needs a build; add `marked` and `parsel-js` to the package list in `transformIgnorePatterns`; rewrite the header comment to match.
 
 - [ ] **Step 4: Declare the two packages** in `package.json`: `devDependencies` `"@wordpress/api-fetch": "^7.51.0"`, `"@wordpress/i18n": "^6.30.0"`; `peerDependencies` both `"*"`. Both are already installed. Without this, lint fails with `import/no-extraneous-dependencies`.
 
@@ -165,17 +165,17 @@ module.exports = ( request, options ) =>
 **Interfaces:**
 - Consumes: `getFieldType( appId, name )` from `src/registry.js`.
 - Produces, in `src/fields/types.js`:
-  - `resolveType( appId, socket ): { kind, type, control, edit, render } | null`. `kind` is one of `text`, `number`, `integer`, `boolean`, `choice`, `repeater`, `custom`. `type` is the DataForms type or `undefined`. `null` means nobody knows the type.
+  - `resolveType( appId, socket ): { kind, type, control, edit, render } | null`. `kind` is one of `text`, `number`, `integer`, `boolean`, `choice`, `repeater`, `custom`. `type` is the DataForms type or `undefined`. `null` means the type is unknown.
   - `CONTROLS: string[]`, the names DataForms accepts: `adaptiveSelect`, `array`, `checkbox`, `color`, `combobox`, `date`, `datetime`, `email`, `integer`, `number`, `password`, `radio`, `select`, `telephone`, `text`, `textarea`, `time`, `toggle`, `toggleGroup`, `url`. DataForms silently drops a field whose control it does not know.
 - Produces, in `src/fields/choices.js`:
   - `toElements( choices ): Array<{ value, label: string }>` from plain values or `{ value, label }` objects; anything but an array gives `[]`.
   - `asyncChoices( fn ): { getElements: () => Promise<Array>, current: () => Array }`, cached per function in a `WeakMap` so that `getElements` keeps its identity; `current()` is the last list resolved, `[]` before.
-- Produces, in `src/fields/values.js`, with `rules = { default, choices }` and `choices` an elements array:
+- Produces, in `src/fields/values.js`, with `rules = { default, choices, numeric }`, `choices` an elements array and `numeric` `true` for a `number` or `integer` field that has choices:
   - `normalizeValue( kind, value, rules )`: what the screen shows.
   - `toStoredValue( kind, value, rules )`: what an edit writes.
   - `toRows( value ): Array | undefined`.
 
-**Resolution order** in `resolveType`: a registration wins, built-in names included. With `edit`: `{ kind: 'custom', type, edit, render }`. Without `edit`: `type` defaults to `text`, `control` and `render` are kept, and `kind` follows the type (`number`, `integer`, `boolean`; `custom` for `array` and `media`; else `text`). Then the built-in table of the spec, plus `repeater`. A text-like or numeric socket that has `choices` gets the kind `choice`, as do `select`, `radio` and `toggleGroup` always. A socket's own `control` replaces the table's, unless the kind is `custom` or `repeater`.
+**Resolution order** in `resolveType`: a registration wins, built-in names included. With `edit`: `{ kind: 'custom', type, edit, render }`. Without `edit`: `type` defaults to `text`, `control` and `render` are kept, and `kind` follows the type (`number`, `integer`, `boolean`; `custom` for `array` and `media`; else `text`). `media` with neither `edit` nor `control` has no DataForms control, so it gives `null`. Then the built-in table of the spec, plus `repeater`. A text-like or numeric socket that has `choices` gets the kind `choice`, as do `select`, `radio` and `toggleGroup` always. A socket's own `control` replaces the table's, unless the kind is `custom` or `repeater`.
 
 **`normalizeValue`:** `undefined` means the default. A value that cannot be read as its kind also gives the default. The default goes through the same reading; without a readable one, the empty value applies.
 
@@ -184,17 +184,17 @@ module.exports = ( request, options ) =>
 | `text` | strings; numbers and booleans as PHP casts them (`true` is `"1"`, `false` is `""`) | `null`, objects, arrays | `""` |
 | `number`, `integer` | finite numbers; numeric strings; `""` and `null` as `null` | anything else, booleans included | `null` |
 | `boolean` | `true, 1, "1", "on", "true"`; `false, 0, "0", "", "false", "off", null` | anything else | `false` |
-| `choice` | the choice with the same `String()`, with its type; another string or number as it is; `""` | `null`, objects, arrays, booleans | `""` |
+| `choice` | the choice with the same `String()`, with its type; another string or number as it is; `""`; with `numeric`, `null` as `""` | `null`, objects, arrays, booleans | `""` |
 | `repeater` | `toRows( value )` | what is not a list | `[]` |
 | `custom` | anything, unchanged | never | `undefined` |
 
 A numeric string matches `/^\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$/`, which is PHP's `is_numeric()`: `"0x1A"` does not count. An `integer` with a fraction reads as that number; DataForms then reports it. `toRows`: an array as it is; a non-empty object whose keys are all whole numbers as its values; else `undefined`.
 
-**`toStoredValue`:** number kinds turn `undefined`, `""` and non-finite into `null`; `text` and `choice` turn `undefined` and `null` into `""`; a `choice` becomes the matching choice with its type (DataForms' select and radio hand back strings); `boolean` becomes a boolean; `repeater` and `custom` are unchanged.
+**`toStoredValue`:** number kinds turn `undefined`, `""` and non-finite into `null`; `text` and `choice` turn `undefined` and `null` into `""`; with `numeric`, a `choice` turns them and `""` into `null` instead; a `choice` becomes the matching choice with its type (DataForms' select and radio hand back strings); `boolean` becomes a boolean; `repeater` and `custom` are unchanged.
 
 - [ ] **Step 1: Write the failing tests.** `field-types.test.js`:
-  - `maps every built-in type`: `it.each` over all 17 rows of the spec's table (`text` to `datetime`, `checkbox` and `boolean` apart), asserting `type`, `control` and `kind`.
-  - `lets a socket name its control`; `lets a registration replace a built-in type`; `gives a registration without edit the behaviour of its type`; `returns null for an unknown type`, for a missing type and for `dataform`.
+  - `maps every built-in type`: `it.each` over all 16 rows of the spec's table (`text` to `datetime`, `checkbox` and `boolean` apart), asserting `type`, `control` and `kind`.
+  - `lets a socket name its control`; `lets a registration replace a built-in type`; `gives a registration without edit the behaviour of its type`; `returns null for an unknown type`, for a missing type, for `dataform`, and for a registration `{ type: 'media' }` with neither `edit` nor `control`.
 
   `field-values.test.js`: `it.each` tables with one row per cell above, and by name:
 
@@ -211,6 +211,8 @@ expect( normalizeValue( 'repeater', { 0: { a: 1 }, 2: { a: 2 } }, {} ) ).toEqual
 expect( toStoredValue( 'number', undefined, {} ) ).toBeNull();
 expect( toStoredValue( 'choice', '2', { choices: toElements( [ 1, 2 ] ) } ) ).toBe( 2 );
 expect( toStoredValue( 'choice', undefined, {} ) ).toBe( '' );
+expect( toStoredValue( 'choice', '', { numeric: true } ) ).toBeNull();
+expect( normalizeValue( 'choice', null, { numeric: true, default: 1 } ) ).toBe( '' ); // cleared, not unset
 expect( toStoredValue( 'text', ' <b> ', {} ) ).toBe( ' <b> ' );
 expect( asyncChoices( fn ).getElements ).toBe( asyncChoices( fn ).getElements );
 ```
@@ -250,12 +252,13 @@ expect( asyncChoices( fn ).getElements ).toBe( asyncChoices( fn ).getElements );
 
 **Field rules:**
 - `label` is `socket.label ?? socket.id`; `description` is `socket.description ?? socket.help`.
-- `getValue` is `normalizeValue( kind, scope.get( item )[ id ], rules )`; `setValue` is `scope.set( item, { [ id ]: toStoredValue( kind, value, rules ) } )`.
+- `getValue` is `normalizeValue( kind, scope.get( item )[ id ], rules )`, with `rules.numeric` set when the definition's `type` is `number` or `integer`; `setValue` is `scope.set( item, { [ id ]: toStoredValue( kind, value, rules ) } )`.
+- A `choice` with a static list gets the empty option of ruling 4 when it has no control or the control `select`, `adaptiveSelect` or `combobox`.
 - `isValid` always has `elements: false`, plus `maxLength`, `min`, `max` when set, with numeric strings turned into numbers for `maxLength` and numeric types.
 - A `choice` with a static list gets a `custom` rule: valid when the value is `''` or one of the choices, else `__( 'Choose one of the listed options.', 'wp-sockets' )`.
 - A `readOnly` field and an unknown type get `isValid: { elements: false, custom: () => null }` and no limits.
 - `number` with `step`: `0.1`, `0.01` and so on set `format.decimals` to 1, 2 and so on; other steps follow ruling 5. Count decimals so that `1e-7` works.
-- Kinds: `repeater` uses `RepeaterEdit` and `RepeaterRender`, no `type`. `custom` uses `CustomEdit`, the definition's `type`, and `CustomRender` when the definition has a `render` or no `type`. Unknown uses `UnknownField` for both `Edit` and `render`. Any other definition with a `render` uses `CustomRender`.
+- Kinds: `repeater` uses `RepeaterEdit` and `RepeaterRender`, no `type`. `custom` keeps the definition's `type`. With an `edit` it uses `CustomEdit`, and `CustomRender` when the definition has a `render` or no `type`. Without an `edit` it uses the definition's `control`, or no `Edit` at all, so that DataForms uses the type's own. Unknown uses `UnknownField` for both `Edit` and `render`. Any other definition with a `render` uses `CustomRender`.
 - A `control` not in `CONTROLS` warns once and is ignored.
 
 **Tree rules:** `group`, or no type with `children`, is a group unless a plugin registered that name. `layout` is a name or an object, default `regular`. A missing or repeated group id becomes `group-1`, `group-2` and so on. A group with nothing in it is left out. A field without an id, and a second field with the same id, are skipped with a warning. Malformed entries are ignored.
@@ -268,12 +271,13 @@ expect( asyncChoices( fn ).getElements ).toBe( asyncChoices( fn ).getElements );
   - `passes a layout object through as given`: `{ type: 'panel', openAs: 'modal' }`.
   - `reads raw data and writes raw data`: `getValue( { item: {} } )` gives the default; `setValue( { item: {}, value: undefined } )` of a number is `{ n: null }`.
   - `handles an id with a dot`: `setValue` of `a.b` is `{ 'a.b': 'x' }`.
-  - `puts an empty option first in a select only`: a select has `''` first, a radio does not, and a select with its own `''` choice has one.
+  - `puts an empty option first where DataForms draws a select`: a select, and a `text`, a `number` and an `integer` with choices, have `''` first; a radio and a toggle group do not; a select with its own `''` choice has one.
   - `accepts an empty choice and rejects an unlisted one`: call `isValid.custom( { c: '' }, field )` and `( { c: 'x' }, field )`.
   - `never blocks on a read-only field`: `isValid` equals `{ elements: false, custom: expect.any( Function ) }` for a read-only number with `max`.
   - `turns step into decimals`: `0.1` gives 1, `0.01` gives 2, `0.125` gives 3, `5` gives no `format`.
   - `keeps the same Edit across compiles`: two compiles of an equal config with a custom field, `Edit` is the same function.
   - `skips a field without an id and a repeated id`; `names groups without an id`; `survives malformed input` (`null`, `[ null, 'x' ]`); one test per warning; `ignores an unknown control`.
+  - `leaves a registration without edit to DataForms`: registered as `{ type: 'array' }`, the field has `type` `array` and no `Edit`; as `{ type: 'media' }`, its `Edit` is `UnknownField`.
 - [ ] **Step 2: Run.** `npm run test:unit -- compile.test`. Expected: the new file FAILS, module not found; `dataform-compile` still passes.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run.** `npm run test:unit && npx wp-scripts lint-js src`. Expected: PASS.
@@ -298,9 +302,9 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
   - `createFieldStore( { compiled, getItem, store, parent } ): { getSetting( id ), setSetting( id, value ), setSettings( map ) }` in `fieldStore.js`. For an id in `compiled.byId` it reads `field.getValue( { item: getItem() } )` and writes `field.setValue(...)` results through `store.setSettings`, folding each into the item before the next. Other ids go to `parent`, which for the page is `store`.
   - `SocketsForm( { compiled, entries, data, onChange, validity } )`: one `DataForm` in an `ErrorBoundary`; `entries` defaults to `compiled.form.fields`.
   - `useSocketValue( id ): [ value, setValue, fieldStore ]`; outside a form `[ undefined, noop, null ]`.
-  - Test helpers: `createMemoryStore( initial = {}, overrides = {} ): { useStore, getValues(), calls }`, a store that meets the spec's contract, backed by React state and a ref so that `getSetting` is current inside one handler; `renderForm( sockets, { appId = 'test_app', initial } )`, async, mounting a `FormProvider` with one `SocketsForm`, returning the Testing Library result plus `getValues()` and `getForm()` (the latest context value).
+  - Test helpers: `createMemoryStore( initial = {}, overrides = {} ): { useStore, getValues(), calls }`, a store that meets the spec's contract, backed by React state and a ref so that `getSetting` is current inside one handler; `calls` is `{ setSetting, setSettings, saveSettings }`, each a count, kept for overridden functions too; `renderForm( sockets, { appId = 'test_app', initial } )`, async, mounting a `FormProvider` with one `SocketsForm`, returning the Testing Library result plus `getValues()` and `getForm()` (the latest context value).
 
-**Component behaviour.** DataForms gives `Edit` `{ data, field, onChange, validity, hideLabelFromVision }` and `render` `{ item, field }`. `CustomEdit` finds `byId[ field.id ]` in `FormContext` and renders the plugin's `edit` as an element (so `memo` and `forwardRef` work) with exactly `{ socket, value, onChange, validity }`, inside its own `ErrorBoundary`. `CustomRender` renders the plugin's `render` with `{ socket, value }`; without one it shows text for a simple value, "Yes" or "No" for a boolean, nothing for an empty value, "3 rows" for a list and "3 values" for an object, using `_n`. `UnknownField` is the notice of today's `RenderedSocket`, translated. `ErrorBoundary` is today's `SocketErrorBoundary`, translated, without `fallback`.
+**Component behaviour.** DataForms gives `Edit` `{ data, field, onChange, validity, hideLabelFromVision }` and `render` `{ item, field }`. `CustomEdit` finds `byId[ field.id ]` in `FormContext` (only fields whose definition has an `edit` use it) and renders the plugin's `edit` as an element (so `memo` and `forwardRef` work) with exactly `{ socket, value, onChange, validity }`, inside its own `ErrorBoundary`. Its `onChange` sends `field.setValue( { item, value } )`, where `item` is the context's `getItem()` when the `data` it received is the context's `data`, and that `data` otherwise (a panel modal's draft). Built from `data` always, it would undo a write made to a sibling earlier in the same handler. `CustomRender` renders the plugin's `render` with `{ socket, value }`; without one it shows text for a simple value, "Yes" or "No" for a boolean, nothing for an empty value, "3 rows" for a list and "3 values" for an object, using `_n`. `UnknownField` is the notice of today's `RenderedSocket`, translated. `ErrorBoundary` is today's `SocketErrorBoundary`, translated, without `fallback`.
 
 - [ ] **Step 1: Write the failing tests**
   - `gives a custom field its socket, value, onChange and validity, and nothing else`: `Object.keys( props ).sort()` equals `[ 'onChange', 'socket', 'validity', 'value' ]` and `socket` is the whole config, extra keys included.
@@ -341,7 +345,7 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
   - `invalidLabels( compiled, validity ): string[]`: labels of the invalid fields in form order; for a repeater, its own label once.
   - `FormProvider` now calls `useFormValidity( data, validation.fields, validation.form )` with `buildValidation`'s result. The context value is unchanged in shape.
 
-**How rows are validated.** `useFormValidity` is a hook and there is no exported plain validator, so rows of an unopened tab or panel could not be checked by their own forms. Instead the page's validation form, which is never drawn, holds the rows: a repeater entry becomes a group `{ id: 'rows', children: [ { id: 'rows/0', children: [ ...the row's entries, each id prefixed 'rows/0/' ] } ] }`, and `fields` holds the row's fields under the same prefixed ids, compiled with `rowScope`. DataForms then returns, and hands to `RepeaterEdit` as `validity`,
+**How rows are validated.** `useFormValidity` is a hook and there is no exported plain validator, so rows of an unopened tab or panel could not be checked by their own forms. Instead the page's validation form, which is never drawn, holds the rows: a repeater entry, unless its socket is `readOnly`, becomes a group `{ id: 'rows', children: [ { id: 'rows/0', children: [ ...the row's entries, each id prefixed 'rows/0/' ] } ] }`, and `fields` holds the row's fields under the same prefixed ids, compiled with `rowScope`. DataForms then returns, and hands to `RepeaterEdit` as `validity`,
 
 ```js
 { children: { 'rows/0': { children: { 'rows/0/title': { maxLength: { type: 'invalid', message } } } } } }
@@ -349,7 +353,7 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
 
 `rowValidity` takes `validity.children[ 'rows/0' ].children` and strips the prefix `rows/0/` from every key at every depth. This was tried with a repeater in a repeater in a card. Before a `custom` rule runs, DataForms deep-merges the item with the field's own partial, which doubles arrays; row fields still read the right row, because the first copy comes first.
 
-**`RepeaterEdit`:** a `fieldset` with the label and description, and per row a `SocketsForm` built from `compileSockets( socket.children, { appId, scope: rowScope( scope, socket, index ) } )`, given the same `data` and `onChange` it received itself, inside a `FormContext.Provider` whose `compiled` and `fieldStore` are the row's and whose `fieldStore` has the page's as `parent`. Buttons "Add row" and "Remove row". A new row is the children's declared defaults (ruling 3). Rows write raw values: a default shown in an existing row is not stored by editing its neighbour. `RepeaterRender` shows "3 rows".
+**`RepeaterEdit`:** a `fieldset` with the label and description, and per row a `SocketsForm` built from `compileSockets( socket.children, { appId, scope: rowScope( scope, socket, index ) } )`, given the same `data` and `onChange` it received itself, inside a `FormContext.Provider` whose `compiled` and `fieldStore` are the row's and whose `fieldStore` has the page's as `parent`. `data` and `getItem` stay the page's, so `CustomEdit` in a row builds its write from current values too (Task 5). Buttons "Add row" and "Remove row". A new row is the children's declared defaults (ruling 3). Rows write raw values: a default shown in an existing row is not stored by editing its neighbour. `RepeaterRender` shows "3 rows".
 
 - [ ] **Step 1: Write the failing tests.** `repeater.test.js`:
   - `edits one row and leaves the others as they were stored`: rows `[ { a: '1', x: 'keep' }, { a: '2' } ]`; editing the second leaves the first deep-equal to the original, `x` included.
@@ -357,7 +361,7 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
   - `removes the row asked for`: three rows, remove the second, the other two remain.
   - `sits in place inside a group`; `draws groups and custom fields in a row`; `edits a repeater inside a repeater`.
   - `scopes useSocketValue to the row, then to the page`: a custom child reads its sibling, and an id only the page has.
-  - `keeps both of two writes in one handler`, from a custom child to two siblings.
+  - `keeps both of two writes in one handler`, from a custom child to two siblings; and from a custom child to a sibling through `useSocketValue`, then through its own `onChange`.
   - `keeps focus while typing in a row when the config is rebuilt on every render`.
   - `shows the default for a value that is not a list`; `shows "2 rows" when read-only`.
 
@@ -366,6 +370,7 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
   - `checks min and max`: change without blurring; on blur DataForms' control clamps the number.
   - `accepts an empty choice`: `isValid` is `true` for a select with nothing stored.
   - `is invalid when one row is`, `when a row of a nested repeater is`, and `becomes valid when that row is removed`.
+  - `never blocks on a read-only repeater`: a row over `maxLength` in a `readOnly` repeater, `isValid` is `true`.
   - `shows a row's message in that row`.
   - `names the invalid fields`: `invalidLabels` gives `[ 'Title', 'Rows' ]` for an invalid title in a group and two invalid rows.
 - [ ] **Step 2: Run.** `npm run test:unit -- repeater validation`. Expected: FAIL.
@@ -386,20 +391,20 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
   - `useOptionStore( appId, storeOptions ): Store` and `useUserStore( appId, storeOptions ): Store`, with exactly the keys of the spec's contract table: `isLoading`, `loadError`, `getSetting`, `setSetting`, `setSettings`, `saveSettings`, `isSaving`, `hasUnsavedEdits`.
   - `useEntityStore( appId, { name: 'site' | 'user', recordId, isLoading = false, loadError = null } ): Store`, internal.
   - `mockApi( handler )` in `api-mock.js`, for tests that `jest.mock( '@wordpress/api-fetch' )`: `handler( { path, method, data } )` returns the body or throws. core-data loads records with `parse: false`, so for those calls it wraps the body as `{ json: async () => body, headers: new Map( [ [ 'allow', 'GET, POST' ] ] ) }`.
-  - `describeStoreContract( name, { setup } )` in `store-contract.js`, reused by Task 8. `setup( { stored, failLoad, failSave } )` resolves to `{ store(), requests }`: the current store object, and the write requests as `{ method, data }`.
+  - `describeStoreContract( name, { setup } )` in `store-contract.js`, reused by Task 8. `setup( { stored, failLoad, failSave, holdLoad, holdSave, answer } )` resolves to `{ store(), requests, release() }`. `store()` is the current store object and `requests` the write requests as `{ method, data }`. `holdLoad` and `holdSave` keep that request pending until `release()`, which is async and settles inside `act`; with `holdLoad`, `setup` resolves while the store is still loading, otherwise once loading ended. `answer( values )` gives the values the server stores and returns; by default they are unchanged.
 
 **Verified core-data facts.** `getEntityRecord( 'root', 'site' )` first asks for the entity configuration with `OPTIONS /wp/v2/settings`. When that fails, the resolution finishes *without* an error and with no record. So: `isLoading` is `! hasFinishedResolution( 'getEntityRecord', args )`; `loadError` is `getResolutionError(...)`, or a new `Error` when the resolution finished and there is no record. A save does not reset the resolution. `getCurrentUser()` is `{}` until it resolves, so the user store is loading until there is an id, and reports an error when that resolution finished without one. `isSavingEntityRecord` for a user needs the id. `saveEntityRecord` resolves `undefined` on failure unless `{ throwOnError: true }` is passed: pass it in both.
 
 **Behaviour.** The settings are the record's `appId` key. A save sends the whole object, stored values with edits on top, as today. Read and merge at call time through `useRegistry().select( coreStore )`, not from the render's snapshot, so that two writes in one handler both survive and `getSetting` is current. `getSetting` works while saving and gives `undefined` for what is not stored.
 
 - [ ] **Step 1: Write the contract** in `store-contract.js`, one `it` each:
-  - `is loading until the values arrive`
+  - `is loading until the values arrive`: with `holdLoad`, `isLoading` is `true`, and `false` after `release()`.
   - `reads stored values, and undefined for what is not stored`
   - `reads an empty PHP array as no values`: stored `[]`.
   - `edits one value` and `edits several in one step`; `hasUnsavedEdits` turns `true`.
   - `keeps both of two edits in one handler`
-  - `keeps reading values while saving`: `getSetting` returns the edited value while the request is pending.
-  - `resolves truthy, clears the edits and shows what the server stored`: the server answers with a cleaned value and `getSetting` gives it.
+  - `keeps reading values while saving`: `getSetting` returns the edited value and `isSaving` is `true` while `holdSave` keeps the request pending.
+  - `resolves truthy, clears the edits and shows what the server stored`: `answer` returns a cleaned value and `getSetting` gives it.
   - `rejects or resolves falsy when the save fails, and keeps the edits`
   - `reports a failed load`: `isLoading` is `false`, `loadError` truthy.
 - [ ] **Step 2: Write `entity-stores.test.js`:** run the contract for both, each in a fresh registry (`createRegistry()`, `registry.register( coreStore )`, `RegistryProvider`), plus `option: reports a load that failed before the settings were asked for` (the `OPTIONS` request throws), `option: sends the whole object`, `user: saves under the current user's id`, `user: reports that the current user could not be loaded`.
@@ -422,7 +427,7 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
 
 **Behaviour.** An answer that is an array counts as `{}`. A value put back to what is stored is no longer an edit (compare with `JSON.stringify`). After a save the answer replaces the stored values, and edits made since the request was sent are kept. An answer that is not an object is a failure. `saveSettings` with nothing changed resolves `true` without a request. No `path` gives a `loadError` and no request. A new `path` loads again, and an answer to the old one is ignored. This hook is the worked example for authors of stores: keep it short, on React and `apiFetch` alone.
 
-- [ ] **Step 1: Write the failing tests:** the contract, plus
+- [ ] **Step 1: Write the failing tests:** the contract, with a `setup` that takes every option Task 7 lists, plus
   - `sends only what changed`: stored `{ a: 1, b: 2 }`, edit `b`; the request is `{ method: 'POST', data: { b: 3 } }`.
   - `sends a cleared number as null`: `data` equals `{ n: null }`.
   - `drops an edit that was undone`: `hasUnsavedEdits` is `false`.
@@ -444,18 +449,19 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
 **Interfaces:**
 - Consumes: `Compiled.topLevel` (Task 4).
 - Produces:
-  - `getSections( compiled, title ): Section[]`, with `Section = { id, label, description, socket }`. A group gives its entry's id, its `label` (falling back to the id), its `description` (`''` if none) and its whole config. A run of loose fields gives `fields-1`, `fields-2` and so on, the page title as `label` (falling back to `__( 'General', 'wp-sockets' )`), `''` and `{}`.
+  - `getSections( compiled, title ): Section[]`, with `Section = { id, label, description, socket }`. A group gives its entry's id, its `label` (`''` if none), its `description` (`''` if none) and its whole config. A run of loose fields gives `fields-1`, `fields-2` and so on, the page title as `label` (falling back to `__( 'General', 'wp-sockets' )`), `''` and `{}`.
   - `getSectionEntries( compiled, section ): Array`: what to pass to `SocketsForm` as `entries`. For a group, its entry with the `label` and `description` of the section given; for a run, its field ids.
   - `StackLayout( { sections, renderSection } )` and `TabsLayout( { sections, renderSection } )`.
 
-**Behaviour.** `StackLayout` renders each section in a `div.wp-sockets-section`. `TabsLayout` uses `TabPanel` from `@wordpress/components`: one tab per group in order, and all runs of loose fields together in one tab, first, named by their label; no such tab without loose fields. A tab already shows the name, so it passes `{ ...section, label: '' }` to `renderSection`, except for the layouts `panel` and `details`, where DataForms uses the label as the thing to click. Give `TabPanel` a `key` or tab list that does not reset the open tab when the config is rebuilt.
+**Behaviour.** `StackLayout` renders each section in a `div.wp-sockets-section`. `TabsLayout` uses `TabPanel` from `@wordpress/components`: one tab per group in order, and all runs of loose fields together in one tab, first, named by their label; no such tab without loose fields. A tab is named by the section's label, or its id when there is none. A tab already shows the name, so it passes `{ ...section, label: '' }` to `renderSection`, except for the layouts `panel` and `details`, where DataForms uses the label as the thing to click. Give `TabPanel` a `key` or tab list that does not reset the open tab when the config is rebuilt.
 
 - [ ] **Step 1: Write the failing tests** (a stub `renderSection` that prints the section's id and label is enough, except where a form is named)
   - `keeps the top-level order`: field, group, field, field gives `fields-1`, the group, `fields-2`.
   - `gives a layout the group's whole config, and an empty one for loose fields`.
+  - `gives a group without a label an empty one`: `label` is `''`, and `stack` shows no "group-1".
   - `uses the label it is given`: `getSectionEntries( compiled, { ...section, label: '' } )[ 0 ].label` is `''`.
   - `stack: draws every section in order`; with a real form, `draws a run of loose fields without a heading`.
-  - `tabs: names a tab after each group`; `tabs: collects loose fields in a first tab named after the page`; `tabs: has no such tab without loose fields`; `tabs: keeps the label of a details group`.
+  - `tabs: names a tab after each group`, and by its id when it has no label; `tabs: collects loose fields in a first tab named after the page`; `tabs: has no such tab without loose fields`; `tabs: keeps the label of a details group`.
   - `tabs: stays on the open tab when the config is rebuilt`.
 - [ ] **Step 2: Run.** `npm run test:unit -- sections`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -493,11 +499,11 @@ The old `src/hooks/useSocketValue.js` and `src/contexts/` stay until Task 11.
   - `shows a spinner and no save button while loading`; `shows an error and no form when loading failed`.
   - `uses a registered section layout`: it gets `sections` and `renderSection`, and draws one section's form.
   - `draws loose fields and groups in tabs`.
-  - `does not save an invalid page`: `saveSettings` was not called and the notice holds the field's label.
+  - `does not save an invalid page`: `calls.saveSettings` is `0` and the notice holds the field's label.
   - `names an invalid field in a tab that is not open`.
   - `shows the message of a stored invalid value after a blocked save`.
   - `does not save when a repeater row is invalid`; `saves again once the value is fixed`, the notice gone.
-  - The seven behaviours of `save-notice.test.js`, moved here.
+  - The seven behaviours of `save-notice.test.js`, copied here; Task 11 deletes the old file.
   - With fake timers: `autosaves once, one second after the last change`; `waits while the page is invalid`; `does not repeat a failed autosave until the next edit`.
   - `warns once about mode`.
 
@@ -568,8 +574,8 @@ State the limits plainly: which layouts draw a description (`card`), that `step`
 - Modify: `package.json` (script `test:package`)
 
 **Interfaces:**
-- Consumes: `dist/` from `npm run build:package`; the nine public names (Task 10).
-- Produces: `npm run test:package`, which is `wp-scripts test-unit-js --config jest.package.config.js`. That config is `jest.config.js` with `testMatch: [ '<rootDir>/scripts/**/*.test.js' ]`. `npm run test:unit` must not pick this test up: it needs a build.
+- Consumes: `dist/` from `npm run build:package`; the nine public names (Task 10); `jest.config.js`, whose `testPathIgnorePatterns` holds `<rootDir>/scripts/` (Task 1).
+- Produces: `npm run test:package`, which is `wp-scripts test-unit-js --config jest.package.config.js`. That config is `jest.config.js` with `testMatch: [ '<rootDir>/scripts/**/*.test.js' ]` and `testPathIgnorePatterns: [ '/node_modules/' ]`, which undoes the ignored `scripts/`. `npm run test:unit` must not pick this test up: `npm run test:unit -- --listTests` does not name it.
 
 This approach was tried on today's `dist/`: both bundles load in Jest on the real packages. Load them in `beforeAll`: a deprecation warning printed by `@wordpress/components` while loading would fail a test.
 
