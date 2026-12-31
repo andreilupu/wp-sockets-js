@@ -15,8 +15,7 @@
 		cursor: wait;
 	}
 
-	&__loader-spinner {
-		float: none;
+	&__loader-spinner.components-spinner {
 		margin: 0;
 	}
 

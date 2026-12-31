@@ -1,62 +1,25 @@
 /**
- * Default entry point — includes the DataViews-backed `dataform` socket.
- *
- * Requires WordPress 7.0+. For WordPress 6.x use `index-legacy.js`
- * (`@andreilupu/wp-sockets-js/legacy`), which is identical except that
- * `dataform` sockets render with the standard socket renderer and DataViews is
- * not bundled at all. See `src/bootstrap.js`.
+ * The public API. It needs WordPress 7.0 or newer.
  */
 
-import './style.scss';
+/**
+ * WordPress dependencies.
+ */
+import '@wordpress/dataviews/build-style/style.css';
 
 /**
  * Internal dependencies.
  */
-import { createSocketsWpRoot, registerBuiltinSockets } from './bootstrap';
-import { SocketsWpApp } from './components';
-import { DataFormSocket } from './components/sockets/dataform';
+import './style.scss';
 
-import {
-	useApiFetchDataHelper,
-	useOptionDataHelper,
-	useSocketEntities,
-	useSocketSetup,
-	useSocketValue,
-	useUserDataHelper,
-} from './hooks';
-
-registerBuiltinSockets( DataFormSocket );
-
-export { createSocketsWpRoot };
-
+export { createSocketsWpRoot } from './app/createSocketsWpRoot';
+export { SocketsWpApp } from './app/SocketsWpApp';
+export { useSocketValue } from './form/useSocketValue';
 export {
-	SocketsWpApp,
-	useSocketSetup,
-	useOptionDataHelper,
-	useUserDataHelper,
-	useApiFetchDataHelper,
-	useSocketEntities,
-	useSocketValue,
-};
-
-export { DataFormSocket } from './components/sockets/dataform';
-export { DataFormLegacySocket } from './components/sockets/dataform-legacy';
-export { canUseDataForms } from './dataform/capability';
-export {
-	compileSockets,
-	isCompilable,
-	NAMED_CONTROLS,
-	NATIVE_TYPE_MAP,
-	UNSUPPORTED_TYPES,
-} from './dataform/compile';
-
-window.WPSockets = {
-	SocketsWpApp,
-	createSocketsWpRoot,
-	useSocketSetup,
-	useOptionDataHelper,
-	useUserDataHelper,
-	useApiFetchDataHelper,
-	useSocketEntities,
-	useSocketValue,
-};
+	registerFieldType,
+	registerSectionLayout,
+	registerStore,
+} from './registry';
+export { useOptionStore } from './stores/useOptionStore';
+export { useRestStore } from './stores/useRestStore';
+export { useUserStore } from './stores/useUserStore';
