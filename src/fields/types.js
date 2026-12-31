@@ -34,6 +34,32 @@ export const CONTROLS = [
 	'url',
 ];
 
+/**
+ * Whether a control can give a value of a kind of field at all.
+ *
+ * @param {string} control The control's name.
+ * @param {string} kind    The kind, as `valueKind` gives it.
+ * @return {boolean} Whether it can.
+ */
+export const canControl = ( control, kind ) => {
+	if ( kind === 'custom' ) {
+		return true;
+	}
+	switch ( control ) {
+		case 'array':
+			return false;
+		case 'checkbox':
+		case 'toggle':
+			return kind === 'boolean';
+		case 'date':
+		case 'datetime':
+		case 'time':
+			return [ 'text', 'choice' ].includes( kind );
+		default:
+			return true;
+	}
+};
+
 // Socket type to DataForms type and control. `choice` marks the types that
 // hold a choice even before any choices are declared.
 const BUILT_IN = {

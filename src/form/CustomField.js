@@ -18,7 +18,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
  * Internal dependencies.
  */
 import { isPassword } from '../fields/types';
-import { toRows } from '../fields/values';
+import { releaseValue, toRows } from '../fields/values';
 import { FormContext } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
 import { createFieldStore } from './fieldStore';
@@ -72,7 +72,7 @@ export function CustomEdit( { data, field, onChange, validity } ) {
 			<ErrorBoundary>
 				<Edit
 					socket={ socket }
-					value={ field.getValue( { item: data } ) }
+					value={ releaseValue( field.getValue( { item: data } ) ) }
 					onChange={ setValue }
 					validity={ validity }
 				/>
@@ -167,7 +167,7 @@ export function CustomRender( { item, field } ) {
 	const compiled = useContext( FormContext ).compiled.byId[ field.id ];
 	const { socket, definition } = compiled;
 	const { render: Render, type } = definition;
-	const value = field.getValue( { item } );
+	const value = releaseValue( field.getValue( { item } ) );
 
 	if ( Render ) {
 		return (

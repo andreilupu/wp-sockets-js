@@ -80,17 +80,18 @@ const revealMessages = ( container ) =>
 /**
  * Saves the page, when asked to and by itself, one save at a time.
  *
- * @param {Object}   form          The form, as its context gives it.
- * @param {Object}   form.store    The page's store.
- * @param {Object}   form.data     The page's values.
- * @param {Object}   form.validity The page's validity.
- * @param {boolean}  form.isValid  Whether the page can be saved.
- * @param {boolean}  autosave      Whether changes are saved by themselves.
- * @param {Function} showMessages  Shows the message of each invalid field.
+ * @param {Object}   form                 The form, as its context gives it.
+ * @param {Object}   form.store           The page's store.
+ * @param {Object}   form.data            The page's values.
+ * @param {Object}   form.validity        The page's validity.
+ * @param {boolean}  form.isValid         Whether the page can be saved.
+ * @param {boolean}  form.hasUnsavedEdits Whether the page has edits to save.
+ * @param {boolean}  autosave             Whether changes are saved by themselves.
+ * @param {Function} showMessages         Shows the message of each invalid field.
  * @return {{outcome: ?string, setOutcome: Function, save: Function}} The outcome to report: `saved`, `error`, or `invalid` when a save was refused.
  */
 const useSave = (
-	{ store, data, validity, isValid },
+	{ store, data, validity, isValid, hasUnsavedEdits },
 	autosave,
 	showMessages
 ) => {
@@ -154,7 +155,7 @@ const useSave = (
 			// Someone else is saving the same record: another app on the page
 			// keeps its values in it too.
 			scheduleAutosave();
-		} else if ( autosave && store.hasUnsavedEdits && canSave() ) {
+		} else if ( autosave && hasUnsavedEdits && canSave() ) {
 			if ( isValid ) {
 				send( true );
 			} else if ( invalidFields !== reportedFields.current ) {
@@ -171,7 +172,7 @@ const useSave = (
 		}
 	}, [ autosave, values, saveCount, scheduleAutosave ] );
 
-	const hasUnsaved = store.hasUnsavedEdits || store.isSaving;
+	const hasUnsaved = hasUnsavedEdits || store.isSaving;
 	useEffect( () => {
 		if ( hasUnsaved ) {
 			setOutcome( ( current ) =>

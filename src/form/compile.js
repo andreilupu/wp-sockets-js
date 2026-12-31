@@ -14,17 +14,37 @@ import { __ } from '@wordpress/i18n';
  * Internal dependencies.
  */
 import { asyncChoices, toElements } from '../fields/choices';
-import { CONTROLS, isPassword, resolveType, valueKind } from '../fields/types';
+import {
+	canControl,
+	CONTROLS,
+	isPassword,
+	resolveType,
+	valueKind,
+} from '../fields/types';
 import { normalizeValue, toStoredValue } from '../fields/values';
 import { getFieldType } from '../registry';
 import { warnOnce } from '../utils/warn-once';
 import { CustomEdit, CustomRender } from './CustomField';
 import { RepeaterEdit, RepeaterRender } from './Repeater';
 import { PAGE_SCOPE } from './scope';
+import { TextNumberEdit } from './TextNumberEdit';
 import { UnknownField } from './UnknownField';
 
 // The controls that list only the elements, so an empty value needs one.
 const SELECT_CONTROLS = [ undefined, 'select', 'adaptiveSelect', 'combobox' ];
+
+// The controls that give text. For a number they need `TextNumberEdit`.
+const TEXT_CONTROLS = [
+	'email',
+	'password',
+	'telephone',
+	'text',
+	'textarea',
+	'url',
+];
+
+// DataForms has a check of its own that rejects what is not text in these.
+const CHECKED_TEXT_TYPES = [ 'color', 'email' ];
 
 const REMOVED_KEYS = [ 'grid', 'itemStyle', 'responsive' ];
 
@@ -48,8 +68,8 @@ const isGroup = ( appId, { type, children } ) =>
 	! getFieldType( appId, type );
 
 /**
- * Resolves a socket, leaving out a control DataForms does not know: it would
- * silently drop the field.
+ * Resolves a socket, leaving out a control DataForms does not know, for which it
+ * would silently drop the field, and one that cannot give the field's type.
  *
  * @param {string} appId  The app the socket belongs to.
  * @param {Object} socket The socket config.
@@ -59,13 +79,20 @@ const resolveField = ( appId, socket ) => {
 	const definition = resolveType( appId, socket );
 	const control = definition?.control ?? undefined;
 
-	if ( control === undefined || CONTROLS.includes( control ) ) {
+	const isKnown = CONTROLS.includes( control );
+
+	if (
+		control === undefined ||
+		( isKnown && canControl( control, valueKind( definition ) ) )
+	) {
 		return definition;
 	}
 
 	warnOnce(
 		appId,
-		`The control "${ control }" was ignored: DataForms has no control of that name.`
+		isKnown
+			? `The control "${ control }" was ignored: it cannot give a value of the field's type.`
+			: `The control "${ control }" was ignored: DataForms has no control of that name.`
 	);
 
 	if ( definition.kind !== 'custom' && socket.control === control ) {
@@ -147,13 +174,18 @@ const getChoices = ( socket, definition, valueType ) => {
 };
 
 const getComponents = ( socket, definition ) => {
-	const { kind, control, edit, render } = definition;
+	const { kind, type, control, edit, render } = definition;
 
 	if ( kind === 'repeater' ) {
 		return { Edit: RepeaterEdit, render: RepeaterRender };
 	}
+
+	const givesText =
+		NUMERIC_TYPES.includes( type ) && TEXT_CONTROLS.includes( control );
+	const Control = givesText ? TextNumberEdit : control ?? undefined;
+
 	return {
-		Edit: edit ? CustomEdit : control ?? undefined,
+		Edit: edit ? CustomEdit : Control,
 		// A custom value can be a list or an object, whatever the type, and
 		// DataForms cannot show one. DataForms shows a password in plain text
 		// when it has choices or another type.
@@ -180,11 +212,11 @@ const createNumberCheck = ( socket, type ) => {
 		if ( value === null || value === '' ) {
 			return null;
 		}
-		if ( ! Number.isFinite( value ) ) {
-			return __( 'Value must be a number.', 'wp-sockets' );
-		}
 		if ( type === 'integer' && ! Number.isInteger( value ) ) {
 			return __( 'Value must be an integer.', 'wp-sockets' );
+		}
+		if ( ! Number.isFinite( value ) ) {
+			return __( 'Value must be a number.', 'wp-sockets' );
 		}
 		// A limit that is not a number is no limit.
 		if ( value < min ) {
@@ -258,6 +290,17 @@ const compileField = ( socket, definition, scope ) => {
 		field.isValid = { elements: false };
 	} else {
 		field.isValid = { elements: false, ...getLimits( socket, type ) };
+	}
+	if (
+		definition.edit &&
+		storedKind === 'text' &&
+		! CHECKED_TEXT_TYPES.includes( type )
+	) {
+		checks.push( ( value ) =>
+			typeof value === 'string'
+				? null
+				: __( 'Value must be text.', 'wp-sockets' )
+		);
 	}
 	if ( kind === 'choice' && choices.props.elements ) {
 		checks.push( ( value ) =>

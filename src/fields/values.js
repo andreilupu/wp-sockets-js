@@ -13,6 +13,35 @@ const FALSE_SPELLINGS = [ false, 0, '0', '', 'false', 'off', null ];
 
 const UNREADABLE = Symbol( 'unreadable' );
 
+const HELD = Symbol( 'held' );
+
+// A symbol, which no stored value has, and which stays when DataForms merges
+// items.
+const hold = ( value ) => ( { [ HELD ]: true, value } );
+
+const isHeld = ( value ) =>
+	value !== null && typeof value === 'object' && value[ HELD ] === true;
+
+/**
+ * Whether an edit holds a value that cannot be read as its field's type, at any
+ * depth. Such an edit is shown, but must not reach the store.
+ *
+ * @param {*} value What `toStoredValue` gave, or a list of rows with it.
+ * @return {boolean} Whether it does.
+ */
+export const hasHeldValue = ( value ) =>
+	isHeld( value ) ||
+	( value !== null &&
+		typeof value === 'object' &&
+		Object.values( value ).some( hasHeldValue ) );
+
+/**
+ * @param {*} value A value as `normalizeValue` gives it.
+ * @return {*} The value as it was given to `toStoredValue`.
+ */
+export const releaseValue = ( value ) =>
+	isHeld( value ) ? value.value : value;
+
 const isStringOrNumber = ( value ) =>
 	typeof value === 'string' || typeof value === 'number';
 
@@ -85,6 +114,14 @@ const readNumber = ( value ) => {
 		: UNREADABLE;
 };
 
+// A stored number with decimals is still shown in an `integer` field, but no
+// edit stores one.
+const readInteger = ( value ) => {
+	const number = readNumber( value );
+
+	return number === null || Number.isInteger( number ) ? number : UNREADABLE;
+};
+
 const readText = ( value ) => {
 	// PHP casts `false` to an empty string.
 	if ( typeof value === 'boolean' ) {
@@ -142,9 +179,13 @@ const EMPTY = {
  * @param {Array}   [rules.choices] Elements of a choice.
  * @param {boolean} [rules.numeric] Whether a choice belongs to a number field.
  * @param {boolean} [rules.textual] Whether a choice belongs to a text field.
- * @return {*} The value, or the default when it cannot be read as its kind.
+ * @return {*} The value, or the default when it cannot be read as its kind. An edit that cannot be read is given as it was typed; a list or an object among those stays held, for no check of DataForms to accept it.
  */
 export function normalizeValue( kind, value, rules ) {
+	if ( isHeld( value ) ) {
+		return typeof value.value === 'object' ? value : value.value;
+	}
+
 	for ( const candidate of [ value, rules.default ] ) {
 		if ( candidate === undefined ) {
 			continue;
@@ -169,37 +210,47 @@ export function normalizeValue( kind, value, rules ) {
  * @param {Array}   [rules.choices] Elements of a choice.
  * @param {boolean} [rules.numeric] Whether a choice belongs to a number field.
  * @param {boolean} [rules.textual] Whether a choice belongs to a text field.
- * @return {*} The value to store.
+ * @return {*} The value to store, in the type of the field. One that cannot be read as that type is held, see `hasHeldValue`.
  */
 export function toStoredValue( kind, value, { choices, numeric, textual } ) {
 	const unset = value === undefined || value === null;
+	const readOrHold = ( read, given = value ) => {
+		const result = read( given );
+
+		return result === UNREADABLE ? hold( given ) : result;
+	};
+
+	if ( isHeld( value ) ) {
+		return value;
+	}
 
 	switch ( kind ) {
 		case 'number':
 		case 'integer':
 			// JSON would drop `undefined`; a cleared number is `null`.
-			return unset ||
-				value === '' ||
+			if (
+				unset ||
 				( typeof value === 'number' && ! Number.isFinite( value ) )
-				? null
-				: value;
+			) {
+				return null;
+			}
+			return readOrHold( kind === 'integer' ? readInteger : readNumber );
 		case 'text':
-			return unset ? '' : value;
+			return unset ? '' : readOrHold( readText );
 		case 'choice':
 			// DataForms' select and radio hand back strings.
 			if ( numeric ) {
-				const number = readNumber( value ?? null );
-				return number === UNREADABLE ? null : number;
+				return readOrHold( readNumber, value ?? null );
 			}
 			if ( unset ) {
 				return '';
 			}
 			return textual
-				? toChoiceValue( value, { textual } )
+				? readOrHold( readText )
 				: matchChoice( value, choices );
 		case 'boolean':
 			// A radio or select control hands back a string such as "false".
-			return readBoolean( value ) === true;
+			return readOrHold( readBoolean, value ?? null );
 		default:
 			return value;
 	}

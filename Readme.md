@@ -440,7 +440,7 @@ A field of any other type shows the notice "Unknown socket type" in its place, u
 | `default` | Shown while nothing is stored, or when the stored value cannot be read as the field's type. Showing it does not store it. |
 | `readOnly` | `true` shows the value without a control. See [Read-only fields](#read-only-fields). |
 | `choices` | The values to choose from. See [Choices](#choices). |
-| `control` | The DataForms control to use instead of the one in the table: `adaptiveSelect`, `array`, `checkbox`, `color`, `combobox`, `date`, `datetime`, `email`, `integer`, `number`, `password`, `radio`, `select`, `telephone`, `text`, `textarea`, `time`, `toggle`, `toggleGroup` or `url`. Any other name is ignored with a console warning. |
+| `control` | The DataForms control to use instead of the one in the table: `adaptiveSelect`, `array`, `checkbox`, `color`, `combobox`, `date`, `datetime`, `email`, `integer`, `number`, `password`, `radio`, `select`, `telephone`, `text`, `textarea`, `time`, `toggle`, `toggleGroup` or `url`. Any other name is ignored with a console warning. The control does not change what is stored: a `number` with `control: 'text'` stores a number, and text that is not one makes the page invalid and is not stored. A control that can never give the type, such as `toggle` for a `text`, is ignored with a warning too. |
 | `min`, `max` | Limits of a `number`, `integer`, `date` or `datetime`. |
 | `maxLength` | Longest text of a `text`, `textarea`, `email`, `url` or `password`. |
 | `step` | For a `number` only. See below. |

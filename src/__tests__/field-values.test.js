@@ -2,7 +2,13 @@
  * Internal dependencies.
  */
 import { asyncChoices, toElements } from '../fields/choices';
-import { normalizeValue, toRows, toStoredValue } from '../fields/values';
+import {
+	hasHeldValue,
+	normalizeValue,
+	releaseValue,
+	toRows,
+	toStoredValue,
+} from '../fields/values';
 
 const numbers = toElements( [ 1, 2 ] );
 const rows = [ { a: 1 } ];
@@ -358,7 +364,9 @@ describe( 'toStoredValue', () => {
 		[ 'number', null, null ],
 		[ 'number', 0, 0 ],
 		[ 'integer', undefined, null ],
-		[ 'integer', 1.5, 1.5 ],
+		[ 'integer', '15', 15 ],
+		[ 'number', '1.5', 1.5 ],
+		[ 'text', 9, '9' ],
 		[ 'text', undefined, '' ],
 		[ 'text', null, '' ],
 		[ 'text', ' <b> ', ' <b> ' ],
@@ -385,6 +393,36 @@ describe( 'toStoredValue', () => {
 			expect( toStoredValue( 'choice', value, { numeric: true } ) ).toBe(
 				null
 			);
+		}
+	);
+
+	it.each( [
+		[ 'number', 'abc' ],
+		[ 'integer', 1.5 ],
+		[ 'boolean', 'maybe' ],
+		[ 'text', [ 'a' ] ],
+	] )(
+		'holds a %s value of %j, which is still what is shown',
+		( kind, value ) => {
+			const held = toStoredValue( kind, value, {} );
+			const shown = normalizeValue( kind, held, { default: '1' } );
+
+			expect( hasHeldValue( held ) ).toBe( true );
+			expect( hasHeldValue( [ { a: 1 }, { a: { b: held } } ] ) ).toBe(
+				true
+			);
+			expect( releaseValue( shown ) ).toEqual( value );
+			// DataForms writes what it read once more when it checks a field.
+			expect( hasHeldValue( toStoredValue( kind, shown, {} ) ) ).toBe(
+				true
+			);
+		}
+	);
+
+	it.each( [ [ null ], [ undefined ], [ 'a' ], [ [ { a: null } ] ] ] )(
+		'does not take %j for a held value',
+		( value ) => {
+			expect( hasHeldValue( value ) ).toBe( false );
 		}
 	);
 
