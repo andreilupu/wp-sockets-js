@@ -30,6 +30,34 @@ describe( 'toElements', () => {
 	);
 } );
 
+describe( 'toElements of a boolean field', () => {
+	it( 'gives booleans, and leaves what is not one as declared', () => {
+		const elements = toElements( [ 1, '0', 'off', 'x' ], {
+			boolean: true,
+		} );
+
+		expect( elements ).toEqual( [
+			{ value: true, label: '1' },
+			{ value: false, label: '0' },
+			{ value: false, label: 'off' },
+			{ value: 'x', label: 'x' },
+		] );
+	} );
+} );
+
+describe( 'toElements with an empty option', () => {
+	it( 'puts one first unless there is one', () => {
+		const rules = { emptyOption: true };
+
+		expect( toElements( [ 'a' ], rules ) ).toEqual( [
+			{ value: '', label: '—' },
+			{ value: 'a', label: 'a' },
+		] );
+		expect( toElements( [ 'a', '' ], rules ) ).toHaveLength( 2 );
+		expect( toElements( null, rules ) ).toEqual( [] );
+	} );
+} );
+
 describe( 'asyncChoices', () => {
 	it( 'keeps getElements the same function for one resolver', () => {
 		const fn = () => Promise.resolve( [] );

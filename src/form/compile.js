@@ -23,8 +23,6 @@ import { RepeaterEdit, RepeaterRender } from './Repeater';
 import { PAGE_SCOPE } from './scope';
 import { UnknownField } from './UnknownField';
 
-const EMPTY_OPTION = { value: '', label: '—' };
-
 // The controls that list only the elements, so an empty value needs one.
 const SELECT_CONTROLS = [ undefined, 'select', 'adaptiveSelect', 'combobox' ];
 
@@ -122,15 +120,20 @@ const getFormat = ( { step }, type ) => {
  *
  * @param {Object} socket     The socket config.
  * @param {Object} definition What the socket resolved to.
- * @param {Object} valueType  `numeric` and `textual`, as `toElements` takes them.
+ * @param {Object} valueType  `numeric`, `textual` and `boolean`, as `toElements` takes them.
  * @return {{props: Object, current: Function}} `props` go on the DataForms field.
  */
 const getChoices = ( socket, definition, valueType ) => {
 	const { choices } = socket;
-	const { kind, control } = definition;
+	const rules = {
+		...valueType,
+		emptyOption:
+			definition.kind === 'choice' &&
+			SELECT_CONTROLS.includes( definition.control ?? undefined ),
+	};
 
 	if ( typeof choices === 'function' ) {
-		const { getElements, current } = asyncChoices( choices, valueType );
+		const { getElements, current } = asyncChoices( choices, rules );
 
 		return { props: { getElements }, current };
 	}
@@ -138,15 +141,8 @@ const getChoices = ( socket, definition, valueType ) => {
 		return { props: {}, current: () => undefined };
 	}
 
-	let elements = toElements( choices, valueType );
+	const elements = toElements( choices, rules );
 
-	if (
-		kind === 'choice' &&
-		SELECT_CONTROLS.includes( control ?? undefined ) &&
-		! elements.some( ( { value } ) => value === '' )
-	) {
-		elements = [ EMPTY_OPTION, ...elements ];
-	}
 	return { props: { elements }, current: () => elements };
 };
 
@@ -164,7 +160,11 @@ const getComponents = ( { kind, type, control, edit, render } ) => {
 const compileField = ( socket, definition, scope ) => {
 	const { id, readOnly } = socket;
 	const { kind, type, textual } = definition ?? { kind: 'custom' };
-	const valueType = { numeric: NUMERIC_TYPES.includes( type ), textual };
+	const valueType = {
+		numeric: NUMERIC_TYPES.includes( type ),
+		textual,
+		boolean: kind === 'boolean',
+	};
 	const hasElements = !! definition && kind !== 'repeater';
 	const choices = getChoices(
 		hasElements ? socket : {},

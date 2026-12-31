@@ -1,7 +1,7 @@
 /**
  * External dependencies.
  */
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 
 /**
  * WordPress dependencies.
@@ -234,34 +234,74 @@ describe( 'compileSockets: choices', () => {
 		expect( field.getValue( { item: { f: '2' } } ) ).toBe( 2 );
 	} );
 
-	it( 'draws a boolean with choices and a radio control', async () => {
-		const { fields, form } = compile( [
-			{
-				id: 'f',
-				type: 'boolean',
-				control: 'radio',
-				choices: [
-					{ value: true, label: 'Yes' },
-					{ value: false, label: 'No' },
-				],
-			},
+	it( 'puts an empty option first in choices given as a function', async () => {
+		const list = ( choices, socket ) =>
+			compileField( {
+				type: 'select',
+				choices: async () => choices,
+				...socket,
+			} ).getElements();
+		const pick = ( elements ) => elements.map( ( { value } ) => value );
+
+		await expect( list( [ 1, 2 ] ) ).resolves.toEqual( [
+			{ value: '', label: '—' },
+			{ value: 1, label: '1' },
+			{ value: 2, label: '2' },
 		] );
-
-		await renderAsync(
-			createElement( DataForm, {
-				data: { f: '0' },
-				fields,
-				form,
-				onChange: () => {},
-			} )
-		);
-
-		expect( screen.getByLabelText( 'Yes' ) ).not.toBeChecked();
-		expect( screen.getByLabelText( 'No' ) ).toBeChecked();
-		expect( fields[ 0 ].setValue( { item: {}, value: 'false' } ) ).toEqual(
-			{ f: false }
+		expect( pick( await list( [ 'a', '' ] ) ) ).toEqual( [ 'a', '' ] );
+		expect( pick( await list( [ 1 ], { type: 'radio' } ) ) ).toEqual( [
+			1,
+		] );
+		expect( pick( await list( [ 1 ], { type: 'toggleGroup' } ) ) ).toEqual(
+			[ 1 ]
 		);
 	} );
+
+	it( 'keeps the empty option apart when two fields share a function', async () => {
+		const choices = async () => [ 1 ];
+		const select = compileField( { type: 'select', choices } );
+		const radio = compileField( { type: 'radio', choices } );
+
+		await expect( select.getElements() ).resolves.toHaveLength( 2 );
+		await expect( radio.getElements() ).resolves.toHaveLength( 1 );
+	} );
+
+	it.each( [
+		[ true, false ],
+		[ 1, 0 ],
+		[ '1', '0' ],
+	] )(
+		'draws a checkbox with a radio control and choices %p and %p',
+		async ( yes, no ) => {
+			const onChange = jest.fn();
+			const { fields, form } = compile( [
+				{
+					id: 'f',
+					type: 'checkbox',
+					control: 'radio',
+					choices: [
+						{ value: yes, label: 'Yes' },
+						{ value: no, label: 'No' },
+					],
+				},
+			] );
+			const data = { f: true };
+
+			expect( values( fields[ 0 ] ) ).toEqual( [ true, false ] );
+			expect( fields[ 0 ].getValue( { item: data } ) ).toBe( true );
+
+			await renderAsync(
+				createElement( DataForm, { data, fields, form, onChange } )
+			);
+
+			expect( screen.getByLabelText( 'Yes' ) ).toBeChecked();
+			expect( screen.getByLabelText( 'No' ) ).not.toBeChecked();
+
+			fireEvent.click( screen.getByLabelText( 'No' ) );
+
+			expect( onChange ).toHaveBeenCalledWith( { f: false } );
+		}
+	);
 } );
 
 describe( 'compileSockets: limits', () => {

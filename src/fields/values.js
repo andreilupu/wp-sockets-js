@@ -24,15 +24,18 @@ const isStringOrNumber = ( value ) =>
  * @param {Object}  rules           The field's rules.
  * @param {boolean} [rules.numeric] Whether the field holds a number.
  * @param {boolean} [rules.textual] Whether the field holds text.
+ * @param {boolean} [rules.boolean] Whether the field holds a boolean.
  * @return {*} The value; as declared when it has no reading of that type.
  */
-export function toChoiceValue( value, { numeric, textual } ) {
+export function toChoiceValue( value, { numeric, textual, boolean } ) {
 	let read = UNREADABLE;
 
 	if ( numeric ) {
 		read = readNumber( value );
 	} else if ( textual ) {
 		read = readText( value );
+	} else if ( boolean ) {
+		read = readBoolean( value );
 	}
 
 	return read === UNREADABLE || read === null ? value : read;
@@ -90,16 +93,18 @@ const readText = ( value ) => {
 	return isStringOrNumber( value ) ? String( value ) : UNREADABLE;
 };
 
+const readBoolean = ( value ) => {
+	if ( TRUE_SPELLINGS.includes( value ) ) {
+		return true;
+	}
+	return FALSE_SPELLINGS.includes( value ) ? false : UNREADABLE;
+};
+
 const READERS = {
 	text: readText,
 	number: readNumber,
 	integer: readNumber,
-	boolean: ( value ) => {
-		if ( TRUE_SPELLINGS.includes( value ) ) {
-			return true;
-		}
-		return FALSE_SPELLINGS.includes( value ) ? false : UNREADABLE;
-	},
+	boolean: readBoolean,
 	choice: ( value, { choices, numeric, textual } ) => {
 		// A number or text field with choices reads as it would without them.
 		if ( numeric ) {
@@ -194,7 +199,7 @@ export function toStoredValue( kind, value, { choices, numeric, textual } ) {
 				: matchChoice( value, choices );
 		case 'boolean':
 			// A radio or select control hands back a string such as "false".
-			return READERS.boolean( value ) === true;
+			return readBoolean( value ) === true;
 		default:
 			return value;
 	}
