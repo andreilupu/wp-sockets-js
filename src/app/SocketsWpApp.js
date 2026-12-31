@@ -92,6 +92,11 @@ const useSave = ( { store, data, isValid }, autosave ) => {
 	// A store may take a moment to report that it is saving.
 	const isPending = useRef( false );
 
+	const values = JSON.stringify( data );
+	const latestValues = useRef();
+	latestValues.current = values;
+	const hasChangedDuringSave = useRef( false );
+
 	// `useDebounce` cancels the pending call when its callback changes.
 	const latestAutosave = useRef();
 	const scheduleAutosave = useDebounce(
@@ -111,12 +116,14 @@ const useSave = ( { store, data, isValid }, autosave ) => {
 		// This save has every change made so far.
 		scheduleAutosave.cancel();
 		isPending.current = true;
+		setOutcome( null );
 		try {
 			saved = await store.saveSettings();
 		} catch ( error ) {
 			saved = false;
 		}
 		isPending.current = false;
+		hasChangedDuringSave.current = latestValues.current !== values;
 
 		if ( ! saved ) {
 			setOutcome( 'error' );
@@ -127,14 +134,22 @@ const useSave = ( { store, data, isValid }, autosave ) => {
 	};
 
 	latestAutosave.current = () => {
-		if ( autosave && store.hasUnsavedEdits && isValid && canSave() ) {
+		if ( autosave && store.isSaving && ! isPending.current ) {
+			// Someone else is saving the same record: another app on the page
+			// keeps its values in it too.
+			scheduleAutosave();
+		} else if (
+			autosave &&
+			store.hasUnsavedEdits &&
+			isValid &&
+			canSave()
+		) {
 			send( true );
 		}
 	};
 
 	// Not when a save fails, or it would be repeated for ever. After one that
 	// succeeds there may be edits made while it was pending.
-	const values = JSON.stringify( data );
 	useEffect( () => {
 		if ( autosave ) {
 			scheduleAutosave();
@@ -149,6 +164,20 @@ const useSave = ( { store, data, isValid }, autosave ) => {
 			);
 		}
 	}, [ hasUnsaved ] );
+
+	// What was edited during the save is not saved, so there is nothing to
+	// confirm, also not once it is put back. A store may report unsaved edits for
+	// a moment longer, and the server may change values: only both together are
+	// taken for such an edit.
+	useEffect( () => {
+		if (
+			outcome === 'saved' &&
+			hasUnsaved &&
+			hasChangedDuringSave.current
+		) {
+			setOutcome( null );
+		}
+	}, [ outcome, hasUnsaved ] );
 
 	useEffect( () => {
 		if ( isValid ) {

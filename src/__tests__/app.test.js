@@ -8,6 +8,13 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 
 /**
+ * WordPress dependencies.
+ */
+import { store as coreStore } from '@wordpress/core-data';
+import { createRegistry, RegistryProvider } from '@wordpress/data';
+import { useState } from '@wordpress/element';
+
+/**
  * Internal dependencies.
  */
 import { createSocketsWpRoot } from '../app/createSocketsWpRoot';
@@ -460,6 +467,51 @@ async function renderWithHeldSaves( options ) {
 	};
 }
 
+/**
+ * Renders pages on the `option` store, in a registry of their own, with a server
+ * that holds each save until `release()`.
+ *
+ * @param {Object} ui     What to render.
+ * @param {Object} stored The values of each app, by app id.
+ * @return {Promise<Object>} `posts`, the values sent, and `release()`.
+ */
+async function renderOnSite( ui, stored ) {
+	const posts = [];
+	const held = [];
+	let site = stored;
+
+	mockApi( async ( { path, method, data } ) => {
+		if ( method === 'GET' && ! path.includes( 'settings' ) ) {
+			return {};
+		}
+		if ( data ) {
+			posts.push( data );
+			await new Promise( ( resolve ) => held.push( resolve ) );
+			site = { ...site, ...data };
+		}
+		return site;
+	} );
+
+	const registry = createRegistry();
+	registry.register( coreStore );
+	await renderAsync(
+		<RegistryProvider value={ registry }>{ ui }</RegistryProvider>
+	);
+	await waitFor( () =>
+		expect( screen.queryByText( 'Loading…' ) ).toBeNull()
+	);
+
+	return { posts, release: () => act( async () => held.shift()() ) };
+}
+
+const SAVED = 'Settings saved.';
+
+// The live region keeps what the last test announced.
+const clearLiveRegions = () =>
+	document
+		.querySelectorAll( '.a11y-speak-region' )
+		.forEach( ( region ) => ( region.textContent = '' ) );
+
 describe( 'while saving', () => {
 	it( 'covers the content and disables the button', async () => {
 		const { container, release } = await renderWithHeldSaves();
@@ -520,6 +572,48 @@ describe( 'while saving', () => {
 		await clickSave();
 		await release();
 		expect( queryNotice() ).toHaveTextContent( 'Settings saved.' );
+	} );
+
+	it( 'does not confirm that save later, when the edit is put back', async () => {
+		clearLiveRegions();
+		const { release } = await renderWithHeldSaves();
+		await type( 'Name', 'Grace' );
+		await clickSave();
+		await type( 'Code', 'b' );
+		await release();
+		await type( 'Code', 'a' );
+
+		expect( screen.getByLabelText( 'Code' ) ).toHaveValue( 'a' );
+		expect( document.body ).not.toHaveTextContent( SAVED );
+	} );
+
+	it( 'confirms a save when nothing else was edited, and says so', async () => {
+		clearLiveRegions();
+		const { release } = await renderWithHeldSaves();
+		// The server trims the name, which is not an edit.
+		await type( 'Name', ' Grace ' );
+		await clickSave();
+		await release();
+
+		expect( queryNotice() ).toHaveTextContent( SAVED );
+		expect(
+			document.querySelector( '#a11y-speak-polite' )
+		).toHaveTextContent( SAVED );
+	} );
+
+	it( 'confirms a save when the store is slow to drop its edits', async () => {
+		let setUnsaved;
+		const { useStore } = createMemoryStore();
+		const useSlowStore = () => {
+			const [ hasUnsavedEdits, set ] = useState( true );
+			setUnsaved = set;
+			return { ...useStore(), hasUnsavedEdits };
+		};
+		await renderApp( { store: useSlowStore } );
+		await clickSave();
+		await act( async () => setUnsaved( false ) );
+
+		expect( queryNotice() ).toHaveTextContent( SAVED );
 	} );
 
 	it( 'shows what the server stored, also after another edit', async () => {
@@ -656,6 +750,61 @@ describe( 'autosave', () => {
 		await wait( 1000 );
 
 		expect( posts ).toEqual( [ { name: 'Grace' }, { name: 'Ada' } ] );
+	} );
+
+	it( 'autosaves an edit that had to wait for the save of another app', async () => {
+		const page = ( id, label ) => (
+			<SocketsWpApp
+				id={ id }
+				sockets={ [ { id: label, type: 'text', label } ] }
+				options={ { autosave: true } }
+			/>
+		);
+		const { posts, release } = await renderOnSite(
+			<>
+				{ page( 'app_a', 'a' ) }
+				{ page( 'app_b', 'b' ) }
+			</>,
+			{ app_a: { a: '1' }, app_b: { b: '1' } }
+		);
+
+		await type( 'a', '2' );
+		await wait( 1000 );
+		await type( 'b', '2' );
+		await wait( 5000 );
+		expect( posts ).toEqual( [ { app_a: { a: '2' } } ] );
+
+		await release();
+		await wait( 1000 );
+		expect( posts.slice( 1 ) ).toEqual( [ { app_b: { b: '2' } } ] );
+
+		await release();
+		await wait( 20000 );
+		expect( posts ).toHaveLength( 2 );
+	} );
+
+	it( 'stays silent when it sends an edit made during a click on Save', async () => {
+		clearLiveRegions();
+		const { posts, release } = await renderOnSite(
+			<SocketsWpApp
+				id={ APP_ID }
+				sockets={ [ name ] }
+				options={ { withSaveButton: true, autosave: true } }
+			/>,
+			{ [ APP_ID ]: { name: 'Ada' } }
+		);
+
+		await type( 'Name', 'Grace' );
+		await clickSave();
+		await type( 'Name', 'Grace H' );
+		await release();
+		await wait( 1000 );
+		expect( posts ).toHaveLength( 2 );
+		await release();
+		await wait( 1000 );
+
+		expect( querySave() ).toBeEnabled();
+		expect( document.body ).not.toHaveTextContent( SAVED );
 	} );
 
 	it( 'sends nothing after the page is gone', async () => {
