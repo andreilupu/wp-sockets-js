@@ -1,0 +1,507 @@
+/**
+ * External dependencies.
+ */
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+/**
+ * WordPress dependencies.
+ */
+import { createElement, memo, useContext } from '@wordpress/element';
+
+/**
+ * Internal dependencies.
+ */
+import { compileSockets } from '../form/compile';
+import { FormContext } from '../form/context';
+import { FormProvider } from '../form/FormProvider';
+import { SocketsForm } from '../form/SocketsForm';
+import { useSocketValue } from '../form/useSocketValue';
+import { registerFieldType } from '../registry';
+import { createMemoryStore } from './helpers/memory-store';
+import { renderAsync } from './helpers/render';
+import { renderForm } from './helpers/render-form';
+
+const APP = 'test_app';
+
+const Edit = ( { socket, value, onChange } ) =>
+	createElement(
+		'label',
+		null,
+		socket.label,
+		createElement( 'input', {
+			value: value ?? '',
+			onChange: ( event ) => onChange( event.target.value ),
+		} )
+	);
+
+const Render = ( { socket, value } ) =>
+	createElement( 'em', null, `${ socket.unit }: ${ value }` );
+
+const change = ( label, value ) =>
+	fireEvent.change( screen.getByLabelText( label ), { target: { value } } );
+
+const isBefore = ( first, second ) => {
+	const all = [ ...document.querySelectorAll( '*' ) ];
+	return all.indexOf( first ) < all.indexOf( second );
+};
+
+registerFieldType( APP, 'plain', { edit: Edit } );
+registerFieldType( APP, 'shown', { edit: Edit, render: Render } );
+
+describe( 'custom fields', () => {
+	it( 'gives a custom field its socket, value, onChange and validity, and nothing else', async () => {
+		const received = jest.fn( () => null );
+		const Probe = ( props ) => received( props );
+		registerFieldType( APP, 'probe', { edit: Probe } );
+		const socket = {
+			id: 'f',
+			type: 'probe',
+			label: 'F',
+			extra: { deep: [ 1 ] },
+		};
+
+		await renderForm( [ socket ], { initial: { f: [ 1, 2 ] } } );
+
+		const props = received.mock.lastCall[ 0 ];
+		expect( Object.keys( props ).sort() ).toEqual( [
+			'onChange',
+			'socket',
+			'validity',
+			'value',
+		] );
+		expect( props.socket ).toEqual( socket );
+		expect( props.value ).toEqual( [ 1, 2 ] );
+	} );
+
+	it( 'draws a custom field in place inside a group', async () => {
+		await renderForm( [
+			{
+				type: 'group',
+				label: 'Group',
+				children: [
+					{ id: 'a', type: 'text', label: 'First' },
+					{ id: 'b', type: 'plain', label: 'Second' },
+					{ id: 'c', type: 'text', label: 'Third' },
+				],
+			},
+		] );
+
+		const [ first, second, third ] = [ 'First', 'Second', 'Third' ].map(
+			( label ) => screen.getByText( label )
+		);
+		expect( isBefore( first, second ) ).toBe( true );
+		expect( isBefore( second, third ) ).toBe( true );
+	} );
+
+	it( 'writes what the custom field sends', async () => {
+		const { getValues } = await renderForm( [
+			{ id: 'f', type: 'plain', label: 'F' },
+		] );
+
+		change( 'F', 'new' );
+
+		expect( getValues() ).toEqual( { f: 'new' } );
+		expect( screen.getByLabelText( 'F' ) ).toHaveValue( 'new' );
+	} );
+
+	it( 'accepts a memo component', async () => {
+		registerFieldType( APP, 'memo', {
+			edit: memo( Edit ),
+			render: memo( Render ),
+		} );
+		const { getValues } = await renderForm(
+			[
+				{ id: 'f', type: 'memo', label: 'F' },
+				{ id: 'r', type: 'memo', unit: 'px', readOnly: true },
+			],
+			{ initial: { r: 4 } }
+		);
+
+		change( 'F', 'new' );
+
+		expect( getValues().f ).toBe( 'new' );
+		expect( screen.getByText( 'px: 4' ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows a read-only custom field with its render', async () => {
+		await renderForm(
+			[
+				{
+					id: 'f',
+					type: 'shown',
+					label: 'F',
+					unit: 'px',
+					readOnly: true,
+				},
+			],
+			{ initial: { f: 5 } }
+		);
+
+		expect( screen.getByText( 'F' ) ).toBeInTheDocument();
+		expect( screen.getByText( 'px: 5' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'textbox' ) ).not.toBeInTheDocument();
+	} );
+
+	it.each( [
+		[ 'text', 'some text', 'some text' ],
+		[ 'zero', 0, '0' ],
+		[ 'true', true, 'Yes' ],
+		[ 'false', false, 'No' ],
+		[ 'one row', [ {} ], '1 row' ],
+		[ 'rows', [ {}, {}, {} ], '3 rows' ],
+		[ 'a list with gaps, as PHP sends it', { 0: 'a', 2: 'b' }, '2 rows' ],
+		[ 'one value', { a: 1 }, '1 value' ],
+		[ 'values', { a: 1, b: 2, c: 3 }, '3 values' ],
+		[ 'nothing stored', undefined, '' ],
+		[ 'null', null, '' ],
+		[ 'empty text', '', '' ],
+		[ 'an empty list', [], '' ],
+		[ 'an empty object', {}, '' ],
+	] )(
+		'shows a read-only custom field without a render: %s',
+		async ( name, value, text ) => {
+			const { container } = await renderForm(
+				[ { id: 'f', type: 'plain', label: 'F:', readOnly: true } ],
+				{ initial: { f: value } }
+			);
+
+			expect( container ).toHaveTextContent(
+				new RegExp( `^F:${ text }$` )
+			);
+		}
+	);
+
+	it( 'formats a read-only custom field by its declared type', async () => {
+		registerFieldType( APP, 'typed', { edit: Edit, type: 'number' } );
+
+		await renderForm( [ { id: 'f', type: 'typed', readOnly: true } ], {
+			initial: { f: 4 },
+		} );
+
+		expect( screen.getByText( '4.00' ) ).toBeInTheDocument();
+	} );
+
+	it( "shows a custom field's value in a panel summary", async () => {
+		await renderForm(
+			[
+				{
+					type: 'group',
+					label: 'Group',
+					layout: 'panel',
+					children: [
+						{ id: 'f', type: 'shown', label: 'F', unit: 'px' },
+					],
+				},
+			],
+			{ initial: { f: 5 } }
+		);
+
+		expect( screen.getByText( 'px: 5' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'textbox' ) ).not.toBeInTheDocument();
+	} );
+
+	it( 'replaces a built-in type for one app only', async () => {
+		const Replacement = () => createElement( 'p', null, 'Replaced' );
+		registerFieldType( 'a', 'text', { edit: Replacement } );
+		const sockets = [ { id: 'f', type: 'text', label: 'F' } ];
+
+		const first = await renderForm( sockets, { appId: 'a' } );
+		expect( screen.getByText( 'Replaced' ) ).toBeInTheDocument();
+		expect( screen.queryByRole( 'textbox' ) ).not.toBeInTheDocument();
+		first.unmount();
+
+		await renderForm( sockets, { appId: 'b' } );
+		expect( screen.queryByText( 'Replaced' ) ).not.toBeInTheDocument();
+		expect(
+			screen.getByRole( 'textbox', { name: 'F' } )
+		).toBeInTheDocument();
+	} );
+
+	it.each( [ false, true ] )(
+		'shows the notice for an unknown type in place (read-only: %s)',
+		async ( readOnly ) => {
+			await renderForm( [
+				{ id: 'a', type: 'text', label: 'First' },
+				{ id: 'b', type: 'mystery', readOnly },
+				{ id: 'c', type: 'text', label: 'Third' },
+			] );
+
+			const notice = screen.getByText( /Unknown socket type/ );
+			expect( notice ).toHaveTextContent( 'mystery' );
+			expect( isBefore( screen.getByText( 'First' ), notice ) ).toBe(
+				true
+			);
+			expect( isBefore( notice, screen.getByText( 'Third' ) ) ).toBe(
+				true
+			);
+		}
+	);
+
+	it.each( [ 'edit', 'render' ] )(
+		'keeps the rest of the form when a custom field throws in its %s',
+		async ( key ) => {
+			const Broken = () => {
+				throw new Error( 'broken' );
+			};
+			registerFieldType( APP, 'broken', { edit: Edit, [ key ]: Broken } );
+
+			const { getValues } = await renderForm( [
+				{ id: 'b', type: 'broken', readOnly: key === 'render' },
+				{ id: 'f', type: 'text', label: 'F' },
+			] );
+
+			expect( console ).toHaveErrored();
+			expect(
+				screen.getByText( /Something went wrong/ )
+			).toBeInTheDocument();
+			change( 'F', 'still works' );
+			expect( getValues() ).toEqual( { f: 'still works' } );
+		}
+	);
+
+	it.each( [ 'plain', 'text' ] )(
+		'keeps focus while the config is rebuilt on every render: %s',
+		async ( type ) => {
+			const { useStore, getValues } = createMemoryStore();
+			const configs = new Set();
+			const Form = () => {
+				const { compiled, data, onChange, validity } =
+					useContext( FormContext );
+				return createElement( SocketsForm, {
+					compiled,
+					// Rebuilt too, as a section layout would.
+					entries: [ ...compiled.form.fields ],
+					data,
+					onChange,
+					validity,
+				} );
+			};
+			const Page = () => {
+				const sockets = [
+					{
+						type: 'group',
+						label: 'Group',
+						children: [ { id: 'f', type, label: 'F' } ],
+					},
+				];
+				configs.add( sockets );
+				return createElement(
+					FormProvider,
+					{ appId: APP, sockets, store: useStore() },
+					createElement( Form )
+				);
+			};
+			await renderAsync( createElement( Page ) );
+			const input = screen.getByLabelText( 'F' );
+
+			await userEvent.type( input, 'abc' );
+
+			expect( configs.size ).toBeGreaterThan( 3 );
+			expect( getValues() ).toEqual( { f: 'abc' } );
+			expect( input ).toHaveValue( 'abc' );
+			expect( input ).toHaveFocus();
+			expect( screen.getByLabelText( 'F' ) ).toBe( input );
+		}
+	);
+} );
+
+describe( 'page form', () => {
+	it( 'shows defaults without writing them', async () => {
+		const { getValues } = await renderForm( [
+			{ id: 'a', type: 'text', label: 'A', default: 'preset' },
+			{ id: 'c', type: 'plain', label: 'C', default: 'custom' },
+			{ id: 'b', type: 'text', label: 'B' },
+		] );
+
+		expect( screen.getByLabelText( 'A' ) ).toHaveValue( 'preset' );
+		expect( screen.getByLabelText( 'C' ) ).toHaveValue( 'custom' );
+		expect( getValues() ).toEqual( {} );
+
+		change( 'B', 'x' );
+		expect( getValues() ).toEqual( { b: 'x' } );
+	} );
+
+	it( 'writes null for an emptied number', async () => {
+		const { getValues } = await renderForm(
+			[ { id: 'n', type: 'number', label: 'N', default: 7 } ],
+			{ initial: { n: 5 } }
+		);
+
+		change( 'N', '' );
+
+		expect( getValues() ).toEqual( { n: null } );
+		expect( screen.getByLabelText( 'N' ) ).toHaveValue( null );
+	} );
+
+	it( 'stores a choice with its type: select', async () => {
+		const { getValues } = await renderForm( [
+			{ id: 'f', type: 'select', label: 'F', choices: [ 1, 2 ] },
+		] );
+
+		change( 'F', '2' );
+
+		expect( getValues() ).toEqual( { f: 2 } );
+		expect( screen.getByLabelText( 'F' ) ).toHaveValue( '2' );
+	} );
+
+	it( 'stores a choice with its type: radio', async () => {
+		const { getValues } = await renderForm( [
+			{ id: 'f', type: 'radio', label: 'F', choices: [ 1, 2 ] },
+		] );
+
+		fireEvent.click( screen.getByLabelText( '2' ) );
+
+		expect( getValues() ).toEqual( { f: 2 } );
+		expect( screen.getByLabelText( '2' ) ).toBeChecked();
+	} );
+
+	it( 'reports whether the page is valid', async () => {
+		const { getForm } = await renderForm(
+			[ { id: 'n', type: 'number', label: 'N', max: 5 } ],
+			{ initial: { n: 9 } }
+		);
+		expect( getForm().isValid ).toBe( false );
+		expect( getForm().validity ).toHaveProperty( 'n.max' );
+
+		change( 'N', '4' );
+		expect( getForm().isValid ).toBe( true );
+	} );
+} );
+
+describe( 'useSocketValue', () => {
+	it( 'lets a custom field read and write another field', async () => {
+		const Linked = () => {
+			const [ other, setOther ] = useSocketValue( 'other' );
+			return createElement(
+				'button',
+				{ onClick: () => setOther( '' ) },
+				`Other is ${ other }`
+			);
+		};
+		registerFieldType( APP, 'linked', { edit: Linked } );
+		const { getValues } = await renderForm( [
+			{ id: 'f', type: 'linked' },
+			{ id: 'other', type: 'number', label: 'Other', default: 7 },
+		] );
+
+		fireEvent.click( screen.getByText( 'Other is 7' ) );
+
+		// Written as the other field stores it.
+		expect( getValues() ).toEqual( { other: null } );
+		expect( screen.getByText( 'Other is null' ) ).toBeInTheDocument();
+	} );
+
+	it( 'reads and writes a setting that is not a field', async () => {
+		const Hidden = () => {
+			const [ value, setValue ] = useSocketValue( 'constructor' );
+			return createElement(
+				'button',
+				{ onClick: () => setValue( 'after' ) },
+				`Hidden is ${ value }`
+			);
+		};
+		registerFieldType( APP, 'hidden', { edit: Hidden } );
+		const { getValues } = await renderForm(
+			[ { id: 'f', type: 'hidden' } ],
+			{ initial: { constructor: 'before' } }
+		);
+
+		fireEvent.click( screen.getByText( 'Hidden is before' ) );
+
+		expect( getValues() ).toEqual( { constructor: 'after' } );
+	} );
+
+	it( 'keeps both of two writes in one handler', async () => {
+		const Both = ( { onChange } ) => {
+			const [ , setOther ] = useSocketValue( 'other' );
+			const [ , , fieldStore ] = useSocketValue( 'f' );
+			const write = () => {
+				setOther( 'one' );
+				onChange( 'two' );
+				fieldStore.setSettings( { n: '', loose: 3 } );
+			};
+			return createElement( 'button', { onClick: write }, 'Write' );
+		};
+		registerFieldType( APP, 'both', { edit: Both } );
+		const { getValues } = await renderForm( [
+			{ id: 'f', type: 'both' },
+			{ id: 'other', type: 'text', label: 'Other' },
+			{ id: 'n', type: 'number', label: 'N' },
+		] );
+
+		fireEvent.click( screen.getByText( 'Write' ) );
+
+		expect( getValues() ).toEqual( {
+			f: 'two',
+			other: 'one',
+			n: null,
+			loose: 3,
+		} );
+	} );
+
+	it( 'does not throw outside a form', () => {
+		let result;
+		const Outside = () => {
+			result = useSocketValue( 'f' );
+			return null;
+		};
+		render( createElement( Outside ) );
+
+		const [ value, setValue, fieldStore ] = result;
+		expect( value ).toBeUndefined();
+		expect( fieldStore ).toBeNull();
+		expect( () => setValue( 1 ) ).not.toThrow();
+	} );
+} );
+
+describe( 'the item a custom field writes on', () => {
+	// Fields that share one key of the item, as those of a repeater row do.
+	const scope = {
+		get: ( item ) => item.row,
+		set: ( item, patch ) => ( { row: { ...item.row, ...patch } } ),
+	};
+
+	const renderRow = async ( { data, latest, given } ) => {
+		const onChange = jest.fn();
+		const compiled = compileSockets(
+			[ { id: 'f', type: 'plain', label: 'F' } ],
+			{ appId: APP, scope }
+		);
+		await renderAsync(
+			createElement(
+				FormContext.Provider,
+				{ value: { compiled, data, getItem: () => latest } },
+				createElement( SocketsForm, {
+					compiled,
+					data: given,
+					onChange,
+				} )
+			)
+		);
+		change( 'F', 'new' );
+		return onChange.mock.lastCall[ 0 ];
+	};
+
+	it( 'is the latest one, so a sibling written just before stays', async () => {
+		const data = { row: { sibling: 'old' } };
+
+		expect(
+			await renderRow( {
+				data,
+				given: data,
+				latest: { row: { sibling: 'just written' } },
+			} )
+		).toEqual( { row: { sibling: 'just written', f: 'new' } } );
+	} );
+
+	it( "is a panel modal's draft when it was given one", async () => {
+		expect(
+			await renderRow( {
+				data: { row: { sibling: 'stored' } },
+				given: { row: { sibling: 'draft' } },
+				latest: { row: { sibling: 'stored' } },
+			} )
+		).toEqual( { row: { sibling: 'draft', f: 'new' } } );
+	} );
+} );
