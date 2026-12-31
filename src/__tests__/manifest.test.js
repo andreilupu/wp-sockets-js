@@ -75,9 +75,44 @@ describe( 'package.json', () => {
 		);
 	} );
 
+	it( 'ships the documents and the source, without the tests', () => {
+		expect( manifest.files ).toEqual( [
+			'dist',
+			'src',
+			'!src/__tests__',
+			'!src/__mocks__',
+			'EXTENSIBILITY.md',
+		] );
+	} );
+
+	it( 'tests what it publishes', () => {
+		expect( manifest.scripts.prepublishOnly ).toBe(
+			'npm run test:unit && npm run build:package && npm run test:package'
+		);
+	} );
+
+	it( 'bundles one exact version of DataViews, which nobody has to install', () => {
+		const { version } = require( '@wordpress/dataviews/package.json' );
+
+		expect( manifest.dependencies ).toBeUndefined();
+		expect( manifest.devDependencies[ '@wordpress/dataviews' ] ).toBe(
+			version
+		);
+	} );
+
+	it( 'asks for the React types only where TypeScript is used', () => {
+		expect( manifest.peerDependencies ).toHaveProperty( [
+			'@types/react',
+		] );
+		expect( manifest.peerDependenciesMeta ).toEqual( {
+			'@types/react': { optional: true },
+		} );
+	} );
+
 	it( 'declares every package the source imports', () => {
 		const declared = {
-			...manifest.dependencies,
+			// Part of the built files.
+			'@wordpress/dataviews': true,
 			...manifest.peerDependencies,
 		};
 		const imported = importedPackages();

@@ -763,6 +763,49 @@ describe( 'page form', () => {
 		expect( screen.getByLabelText( 'F' ) ).toHaveValue( 'b' );
 	} );
 
+	it( 'stores a date, a UTC time and a color as DataForms writes them', async () => {
+		const { container, getValues } = await renderForm( [
+			{ id: 'day', type: 'date', label: 'Day' },
+			{ id: 'time', type: 'datetime', label: 'Time' },
+			{ id: 'typed', type: 'color', label: 'Typed' },
+		] );
+		const fill = ( input, value ) =>
+			fireEvent.change( input, { target: { value } } );
+
+		fill( container.querySelector( '[type="date"]' ), '2026-03-04' );
+		fill(
+			container.querySelector( '[type="datetime-local"]' ),
+			'2026-03-04T05:06'
+		);
+		fill( screen.getByLabelText( 'Typed' ), 'Red' );
+
+		expect( getValues() ).toEqual( {
+			day: '2026-03-04',
+			time: '2026-03-04T05:06:00.000Z',
+			typed: 'Red',
+		} );
+	} );
+
+	it( 'stores a picked color in hexadecimal, with eight digits when it is transparent', async () => {
+		const { getValues } = await renderForm(
+			[ { id: 'f', type: 'color', label: 'F' } ],
+			{ initial: { f: '#112233' } }
+		);
+		const move = ( name ) =>
+			act( async () => {
+				fireEvent.keyDown( screen.getByRole( 'slider', { name } ), {
+					key: 'ArrowLeft',
+					keyCode: 37,
+				} );
+			} );
+
+		await userEvent.click( screen.getByLabelText( 'Open color picker' ) );
+		await move( 'Hue' );
+		expect( getValues().f ).toMatch( /^#[0-9a-f]{6}$/ );
+		await move( 'Alpha' );
+		expect( getValues().f ).toMatch( /^#[0-9a-f]{8}$/ );
+	} );
+
 	it( 'reports whether the page is valid', async () => {
 		const { getForm } = await renderForm(
 			[ { id: 'n', type: 'number', label: 'N', max: 5 } ],

@@ -286,7 +286,7 @@ What to know about such a page:
 - When the page is saved, the PHP package checks every field of a built-in type and every field with a `schema`. A field it refuses keeps its stored value, and the other fields are saved. The save as a whole does not fail, so the page says "Settings saved." and shows the old value again.
 - One invalid value in a repeater row makes it refuse the whole repeater. It also refuses a repeater with more than 100 rows, the limit by default, which the screen does not know.
 - It refuses a malformed `email`, and a `url` that WordPress's `esc_url_raw()` cannot use.
-- It does not check `step`, the `min` and `max` of a `date` or `datetime`, or the `maxLength` of an `email`, `url` or `password`. If one of these matters, give the field a `sanitize_callback` that returns `null` for a value to refuse.
+- It does not check `step`, the `min` and `max` of a `date` or `datetime`, or the `maxLength` of an `email`, `url` or `password`. If one of these matters, give the field a `sanitize_callback` that returns `null` for a value to refuse. A cleared number reaches it as `null` as well, and returning `null` refuses that too, so return `''` for a cleared number.
 - The PHP package drops repeater entries that are not rows at the next save that sends the repeater.
 
 To add your own field types to such a page, see [Extending a page the PHP package draws](EXTENSIBILITY.md#extending-a-page-the-php-package-draws).
@@ -421,7 +421,10 @@ createSocketsWpRoot( 'my_shop', {
 | `select` | `text` | select | the choice, with its own type | `""` |
 | `radio` | `text` | `radio` | the choice, with its own type | `""` |
 | `toggleGroup` | `text` | `toggleGroup`, a row of buttons | the choice, with its own type | `""` |
-| `email`, `url`, `password`, `color`, `date`, `datetime` | same name | the control of that type | string | `""` |
+| `email`, `url`, `password` | same name | the control of that type | string | `""` |
+| `color` | `color` | text input with a picker | string: `"#112233"` from the picker, `"#112233f2"` when it is transparent; typed text as typed, such as `"red"` | `""` |
+| `date` | `date` | date input with a calendar | string such as `"2026-03-04"` | `""` |
+| `datetime` | `datetime` | date and time input with a calendar | string such as `"2026-03-04T05:06:00.000Z"`, in UTC. The screen shows it in the site's time zone. | `""` |
 | `repeater` | none | rows, see [Repeaters](#repeaters) | list of objects | `[]` |
 
 Text is stored as it was typed. Nothing is removed from it, so escape it when you print it.
@@ -831,6 +834,10 @@ Version 0.2 draws every page with DataForms and replaces naming conventions with
 | In tabs, a group's `title`, used before its `label` | Only `label` is used. `title` is ignored without a warning. |
 | In tabs, a tab for each field outside a group | All these fields share the first tab, named after the page's `title`. Put a field in a group to give it a tab. |
 | Filter `{appId}Sockets.socketType{Type}` and action `sockets.loadTypes` | `registerFieldType( appId, name, … )`. The component gets `value` and `onChange` as props. |
+| The prop `options` of a component of your own, which held the field's configuration | The prop `socket` |
+| The third item of `useSocketValue()`, which was the whole data helper, with `saveSettings`, `isSaving` and the rest | An object with only `getSetting`, `setSetting` and `setSettings` |
+| `getSetting()` gives `null` for a setting without a value | It gives `undefined` |
+| The prop `RenderSocketList` of `SocketsWpApp` | Nothing. The component draws its fields itself. |
 | Filter `sockets_data_helper_{appId}` | The page option `store` |
 | `useOptionDataHelper` | `useOptionStore` |
 | `useUserDataHelper` | `useUserStore` |
@@ -846,6 +853,9 @@ What is stored changes too, when a field is edited:
 - A number is stored as a number. In 0.1 a `number` field outside a `dataform` stored what was typed, as a string such as `"5"`.
 - A cleared number is stored as `null`.
 - A choice is stored with the type you declared. In 0.1 a `select` outside a `dataform` stored a string.
+- Inside a `dataform`, a `number` was a whole number. It now accepts decimals: use the type `integer` for whole numbers.
+- Inside a `dataform`, a `date` stored a date and a time, such as `"2026-03-04T05:06:00.000Z"`. It now stores `"2026-03-04"`, and shows the old form as an empty input. Use the type `datetime` to keep the old form.
+- Inside a `dataform`, `url` and `color` were plain text fields. Both are still stored as strings. They now have a control of their own, and a text that is not a color is refused.
 - A new repeater row is stored with the defaults of its fields. In 0.1 it started empty.
 
 Look for strict comparisons in your PHP code that rely on the old forms, such as `'5' === $value`.

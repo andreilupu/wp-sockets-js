@@ -28,27 +28,29 @@ interface AngleSocket extends Socket {
 
 function AngleEdit( {
 	socket,
-	value = 0,
+	value,
 	onChange,
 	validity,
-}: FieldEditProps< number, AngleSocket > ) {
-	const [ width, setWidth, store ] = useSocketValue< number >( 'width' );
+}: FieldEditProps< number | null, AngleSocket > ) {
+	const [ width, setWidth, store ] = useSocketValue< number | null >(
+		'width'
+	);
 
 	return (
 		<button
 			onClick={ () => {
-				onChange( value + 1 );
-				setWidth( ( width ?? 0 ) + 1 );
+				onChange( value === null ? 0 : null );
+				setWidth( width ? width + 1 : null );
 				store?.setSettings( { height: 1 } );
 			} }
 		>
-			{ socket.label } { value } { socket.unit }{ ' ' }
+			{ socket.label } { value ?? 0 } { socket.unit }{ ' ' }
 			{ validity?.max?.message }
 		</button>
 	);
 }
 
-const AngleRender = ( { value }: FieldRenderProps< number > ) => (
+const AngleRender = ( { value }: FieldRenderProps< number | null > ) => (
 	<span>{ value }</span>
 );
 

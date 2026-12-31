@@ -63,6 +63,7 @@ export interface FieldRenderProps< Value = any, Config = Socket > {
 /** What the `edit` of a field type receives. */
 export interface FieldEditProps< Value = any, Config = Socket >
 	extends FieldRenderProps< Value, Config > {
+	/** Send `null` to clear a number, so give `number | null` as its `Value`. */
 	onChange: ( value: Value ) => void;
 	/** One entry for each check that failed. */
 	validity?: Record< string, { type: string; message?: string } | undefined >;
@@ -120,7 +121,12 @@ export function registerSectionLayout(
 	Component: ComponentType< SectionLayoutProps >
 ): void;
 
-/** Outside a page there is no value, nothing is written, and the third item is `null`. */
+/**
+ * The value is the one the screen shows. A number that is cleared, or that has
+ * neither a stored value nor a default, is `null`: give `number | null` as its
+ * `Value`. Outside a page there is no value, nothing is written, and the third
+ * item is `null`.
+ */
 export function useSocketValue< Value = unknown >(
 	id: string
 ): [
