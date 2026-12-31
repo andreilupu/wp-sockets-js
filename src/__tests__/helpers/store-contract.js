@@ -19,6 +19,35 @@ async function save( store ) {
 }
 
 /**
+ * Edits, saves, writes again while that save is pending, and lets it end.
+ *
+ * @param {Object}   mounted What `setup` gave, with `holdSave`.
+ * @param {Object}   edits   Values edited before the save.
+ * @param {Object}   later   Values written while the save is pending.
+ * @param {Function} [check] Called while the save is pending, after the write.
+ */
+async function writeDuringSave( mounted, edits, later, check ) {
+	const { store, release } = mounted;
+	let saving;
+
+	act( () => store().setSettings( edits ) );
+	await act( async () => {
+		saving = store()
+			.saveSettings()
+			.catch( () => false );
+	} );
+	await waitFor( () => expect( store().isSaving ).toBe( true ) );
+	act( () => store().setSettings( later ) );
+	check?.();
+
+	await release();
+	await act( async () => {
+		await saving;
+	} );
+	expect( store().isSaving ).toBe( false );
+}
+
+/**
  * Checks a store against the contract every page relies on.
  *
  * `setup( options )` mounts the store on a mocked server and resolves to
@@ -159,6 +188,83 @@ export function describeStoreContract( name, { setup } ) {
 
 			expect( store().isSaving ).toBe( false );
 			expect( store().getSetting( 'a' ) ).toBe( 'edited' );
+		} );
+
+		it( 'keeps an edit made while a save is pending', async () => {
+			const mounted = await setup( {
+				stored: { a: 'one', b: 'two' },
+				holdSave: true,
+			} );
+			const { store, requests } = mounted;
+
+			await writeDuringSave( mounted, { a: 'x' }, { b: 'y' }, () =>
+				expect( store().getSetting( 'b' ) ).toBe( 'y' )
+			);
+
+			expect( requests ).toHaveLength( 1 );
+			expect( store().getSetting( 'a' ) ).toBe( 'x' );
+			expect( store().getSetting( 'b' ) ).toBe( 'y' );
+			expect( store().hasUnsavedEdits ).toBe( true );
+		} );
+
+		it( 'keeps an edit that puts back the stored value while a save is pending', async () => {
+			const mounted = await setup( {
+				stored: { a: false },
+				holdSave: true,
+			} );
+			const { store } = mounted;
+
+			await writeDuringSave( mounted, { a: true }, { a: false }, () =>
+				expect( store().getSetting( 'a' ) ).toBe( false )
+			);
+
+			expect( store().getSetting( 'a' ) ).toBe( false );
+			expect( store().hasUnsavedEdits ).toBe( true );
+		} );
+
+		it( 'keeps an edit that puts back the stored value while a save that fails is pending, with no unsaved edits left', async () => {
+			const mounted = await setup( {
+				stored: { a: false },
+				holdSave: true,
+				failSave: true,
+			} );
+			const { store } = mounted;
+
+			await writeDuringSave( mounted, { a: true }, { a: false }, () =>
+				expect( store().getSetting( 'a' ) ).toBe( false )
+			);
+
+			expect( store().getSetting( 'a' ) ).toBe( false );
+			expect( store().hasUnsavedEdits ).toBe( false );
+		} );
+
+		it( 'keeps the edits of a failed save, with those made meanwhile on top', async () => {
+			const mounted = await setup( {
+				stored: { a: 'one', b: 'two' },
+				holdSave: true,
+				failSave: true,
+			} );
+			const { store } = mounted;
+
+			await writeDuringSave( mounted, { a: 'x', b: 'y' }, { b: 'z' } );
+
+			expect( store().getSetting( 'a' ) ).toBe( 'x' );
+			expect( store().getSetting( 'b' ) ).toBe( 'z' );
+			expect( store().hasUnsavedEdits ).toBe( true );
+		} );
+
+		it( 'has no unsaved edits when what was written during a save is what the server stored', async () => {
+			const mounted = await setup( {
+				stored: { a: 'one' },
+				holdSave: true,
+				answer: () => ( { a: 'cleaned' } ),
+			} );
+			const { store } = mounted;
+
+			await writeDuringSave( mounted, { a: ' x ' }, { a: 'cleaned' } );
+
+			expect( store().getSetting( 'a' ) ).toBe( 'cleaned' );
+			expect( store().hasUnsavedEdits ).toBe( false );
 		} );
 
 		it( 'resolves truthy, clears the edits and shows what the server stored', async () => {

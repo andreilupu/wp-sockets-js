@@ -7,6 +7,14 @@ import { useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
+ * The saves under way, each with what was written since it was sent. core-data
+ * drops an edit that equals the record as it was before the save, so such an
+ * edit is kept here until the save ends. Shared by every component that uses
+ * the same record.
+ */
+const pendingSaves = new Set();
+
+/**
  * Keeps a page's values under one key, the app id, of a WordPress record.
  *
  * Values are read and merged when a function is called, not when the component
@@ -80,22 +88,78 @@ export function useEntityStore(
 			  );
 	}, [ hasRecord, hasFinished, error ] );
 
-	const getValues = () => ( {
-		...getRecord( registry.select )?.[ appId ],
-		...getEdits( registry.select ),
-	} );
+	const getStored = () => getRecord( registry.select )?.[ appId ];
+	const getPendingSaves = () =>
+		[ ...pendingSaves ].filter(
+			( save ) =>
+				save.registry === registry &&
+				save.name === name &&
+				save.recordId === recordId &&
+				save.appId === appId
+		);
+	const getValues = () =>
+		Object.assign(
+			{ ...getStored(), ...getEdits( registry.select ) },
+			...getPendingSaves().map( ( { written } ) => written )
+		);
 
 	// The whole object is written, so writing before the stored values are known
 	// would replace them.
 	const canWrite = () => !! getRecord( registry.select );
 
+	const edit = ( values, options ) =>
+		registry
+			.dispatch( coreStore )
+			.editEntityRecord(
+				'root',
+				name,
+				recordId,
+				{ [ appId ]: values },
+				options
+			);
+
 	const setSettings = ( settings ) => {
-		if ( canWrite() ) {
-			registry
+		if ( ! canWrite() ) {
+			return;
+		}
+		getPendingSaves().forEach( ( { written } ) =>
+			Object.assign( written, settings )
+		);
+		edit( { ...getValues(), ...settings } );
+	};
+
+	const saveSettings = async () => {
+		if ( ! canWrite() ) {
+			return false;
+		}
+
+		const values = getValues();
+		const save = { registry, name, recordId, appId, written: {} };
+		let saved;
+
+		pendingSaves.add( save );
+		try {
+			saved = await registry
 				.dispatch( coreStore )
-				.editEntityRecord( 'root', name, recordId, {
-					[ appId ]: { ...getValues(), ...settings },
-				} );
+				.saveEntityRecord(
+					'root',
+					name,
+					{ ...( recordId && { id: recordId } ), [ appId ]: values },
+					{ throwOnError: true }
+				);
+			return saved;
+		} finally {
+			pendingSaves.delete( save );
+
+			// What the server stored replaces what was sent; what was written
+			// since goes on top. `undefined` clears the edits.
+			const base = saved ? getStored() : getValues();
+
+			if ( Object.keys( save.written ).length ) {
+				edit( { ...base, ...save.written }, { undoIgnore: true } );
+			} else if ( saved ) {
+				edit( undefined, { undoIgnore: true } );
+			}
 		}
 	};
 
@@ -105,17 +169,7 @@ export function useEntityStore(
 		getSetting: ( id ) => getValues()[ id ],
 		setSetting: ( id, value ) => setSettings( { [ id ]: value } ),
 		setSettings,
-		saveSettings: async () =>
-			canWrite() &&
-			registry.dispatch( coreStore ).saveEntityRecord(
-				'root',
-				name,
-				{
-					...( recordId && { id: recordId } ),
-					[ appId ]: getValues(),
-				},
-				{ throwOnError: true }
-			),
+		saveSettings,
 		isSaving: status.isSaving,
 		hasUnsavedEdits: status.edits !== undefined,
 	};

@@ -160,6 +160,100 @@ describe( 'option', () => {
 		] );
 	} );
 
+	it( 'shows what the server stored next to an edit made during the save', async () => {
+		const { store, release } = await setupOption( {
+			stored: { a: 'one', b: 'two' },
+			holdSave: true,
+			answer: ( values ) => ( { ...values, a: 'cleaned' } ),
+		} );
+		let saving;
+
+		act( () => store().setSetting( 'a', ' x ' ) );
+		await act( async () => {
+			saving = store().saveSettings();
+		} );
+		act( () => store().setSetting( 'b', 'y' ) );
+		await release();
+		await act( async () => {
+			await saving;
+		} );
+
+		expect( store().getSetting( 'a' ) ).toBe( 'cleaned' );
+		expect( store().getSetting( 'b' ) ).toBe( 'y' );
+		expect( store().hasUnsavedEdits ).toBe( true );
+	} );
+
+	it( 'sends a second save at once, with the values of its own call', async () => {
+		const { store, requests, release } = await setupOption( {
+			stored: { a: 'one', b: 'two' },
+			holdSave: true,
+			answer: ( { a, b } ) => ( { a: a.trim(), b: b.trim() } ),
+		} );
+		let saves;
+
+		await act( async () => {
+			const { setSetting, saveSettings } = store();
+
+			setSetting( 'a', ' x ' );
+			const first = saveSettings();
+			setSetting( 'b', ' y ' );
+			saves = Promise.all( [ first, saveSettings() ] );
+		} );
+		expect( requests ).toHaveLength( 2 );
+
+		await release();
+		await act( async () => {
+			await saves;
+		} );
+
+		expect( requests.map( ( { data } ) => data[ APP ] ) ).toEqual( [
+			{ a: ' x ', b: 'two' },
+			{ a: ' x ', b: ' y ' },
+		] );
+		expect( store().getSetting( 'a' ) ).toBe( 'x' );
+		expect( store().getSetting( 'b' ) ).toBe( 'y' );
+		expect( store().hasUnsavedEdits ).toBe( false );
+	} );
+
+	it( 'keeps what another component wrote while a save is pending', async () => {
+		let other;
+		const { store, release } = await setup(
+			( appId ) => {
+				other = useOptionStore( appId );
+				return useOptionStore( appId );
+			},
+			SETTINGS,
+			{ stored: { a: false }, holdSave: true }
+		);
+		let saving;
+
+		act( () => store().setSetting( 'a', true ) );
+		await act( async () => {
+			saving = store().saveSettings();
+		} );
+		act( () => other.setSetting( 'a', false ) );
+		await release();
+		await act( async () => {
+			await saving;
+		} );
+
+		expect( store().getSetting( 'a' ) ).toBe( false );
+		expect( store().hasUnsavedEdits ).toBe( true );
+	} );
+
+	it( 'has no unsaved edits when the server answers with an empty PHP array', async () => {
+		const { store } = await setupOption( {
+			stored: [],
+			answer: () => [],
+		} );
+
+		await act( async () => {
+			await store().saveSettings();
+		} );
+
+		expect( store().hasUnsavedEdits ).toBe( false );
+	} );
+
 	it( 'never replaces values it has not read', async () => {
 		const { store, requests, release } = await setupOption( {
 			stored: { a: 'one', b: 'two' },
