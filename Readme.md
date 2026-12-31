@@ -283,7 +283,10 @@ What to know about such a page:
 - The Composer package passes on `page_title` (as `title`), `withSaveButton` (on unless you turn it off), `autosave` and `store`. It does not yet pass on `sections`, `storeOptions`, `savedMessage` or `saveErrorMessage`, and it still sends the removed option `mode`, which this version ignores with a console warning.
 - A field that declares its own `schema` in PHP is a custom field there, even when its type has the name of a built-in one. The screen does not know that: it draws and reads the field as the built-in, unless you [register a field type](EXTENSIBILITY.md#extending-a-page-the-php-package-draws) of that name in JavaScript.
 - A `prepare_callback` in PHP changes what abilities read (see [EXTENSIBILITY.md](EXTENSIBILITY.md#fields-that-abilities-can-describe)). The screen shows the raw stored value.
-- The PHP package accepts 100 rows in a repeater by default. The screen does not know this limit. A repeater with more rows is refused by the server, and the stored value stays as it was.
+- When the page is saved, the PHP package checks every field of a built-in type and every field with a `schema`. A field it refuses keeps its stored value, and the other fields are saved. The save as a whole does not fail, so the page says "Settings saved." and shows the old value again.
+- One invalid value in a repeater row makes it refuse the whole repeater. It also refuses a repeater with more than 100 rows, the limit by default, which the screen does not know.
+- It refuses a malformed `email`, and a `url` that WordPress's `esc_url_raw()` cannot use.
+- It does not check `step`, the `min` and `max` of a `date` or `datetime`, or the `maxLength` of an `email`, `url` or `password`. If one of these matters, give the field a `sanitize_callback` that returns `null` for a value to refuse.
 - The PHP package drops repeater entries that are not rows at the next save that sends the repeater.
 
 To add your own field types to such a page, see [Extending a page the PHP package draws](EXTENSIBILITY.md#extending-a-page-the-php-package-draws).
@@ -446,7 +449,17 @@ You can add keys of your own. The package ignores them, and your own field types
 
 There is no `required` key and no pattern key. A field can always be left empty.
 
-**`step`** is the weakest of the limits. Only a power of ten below 1, such as `0.1` or `0.01`, sets the step of the control: how far the arrows move the number. Another step with more than two decimals, such as `0.125`, only sets the number of decimals the control works with. Any other step, such as `5` or `0.25`, has no effect, and the control moves by `0.01`. In no case does a value that is off the step stop a save. If the step matters, check it on the server.
+**`step`** never stops a save, but the number control rounds to its own step. That step is `0.01`, unless `step` changes it:
+
+- A power of ten below 1, such as `0.1` or `0.0001`, becomes the step of the control.
+- Another step with more than two decimals gives the control that many decimals: with `0.125` it works in steps of `0.001`.
+- Any other step, such as `5` or `0.25`, changes nothing. The control still works in steps of `0.01`.
+
+The arrows move the number by the step of the control. The control also **changes a typed value** to the nearest step, when the person presses Enter, and when they leave a field that has a `min`. So `1.125` becomes `1.13` in a field with `min: 0` and no `step`, and `0.25` becomes `0.3` with `min: 0, step: 0.1`. A stored value can change in the same way when someone only clicks into such a field and leaves it. If a number needs more than two decimals, give it a finer `step`, such as `0.0001`.
+
+An `integer` always works in steps of 1. It is rounded to a whole number on Enter and on leaving the field, with or without a `min`: `2.6` becomes `3`.
+
+If values have to be multiples of your `step`, check that on the server.
 
 ### Old spellings
 
@@ -493,7 +506,7 @@ The layouts are those of DataForms, and their options are passed on as you give 
 
 For example: `layout: { type: 'card', isOpened: false }`.
 
-With `openAs: 'modal'` the fields open in a modal with the buttons "Apply" and "Cancel". Edits reach the page only on "Apply". The modal does not check choices or repeater rows. The page does, before it saves.
+With `openAs: 'modal'` the fields open in a modal with the buttons "Apply" and "Cancel". Edits reach the page only on "Apply", with one exception: [a custom field in a repeater row that writes a field of the page](EXTENSIBILITY.md#fields-in-a-modal). The modal does not check choices or repeater rows. The page does, before it saves.
 
 **Give groups an `id`** when the config can change while the page is open. A group without one is named `group-1`, `group-2` and so on by its position, so a new group before it changes its name, and the open tab can move to another group.
 
@@ -540,9 +553,9 @@ With neither `withSaveButton` nor `autosave`, nothing is ever saved.
 
 While the values are loading the page shows a spinner. If they cannot be loaded it shows an error. In both cases there is no form and no Save button.
 
-**What is checked.** Before a save the page checks `min`, `max`, `maxLength`, that a chosen value is one of `choices`, and what DataForms checks for the type itself, such as the form of an email address. The form of a `url` is not checked. An empty field is valid. Every section counts, also a tab that is not open, and every repeater row. If something is wrong, Save sends nothing and shows a notice that names the fields; each field then shows its own message.
+**What is checked.** Before a save the page checks `min`, `max`, `maxLength`, that a chosen value is one of `choices`, and what DataForms checks for the type itself, such as the form of an email address. The form of a `url` is not: for a malformed address the control shows the browser's own error, but Save still sends the value. An empty field is valid. Every section counts, also a tab that is not open, and every repeater row. If something is wrong, Save sends nothing and shows a notice that names the fields; each field then shows its own message.
 
-Often the control prevents the mistake: a number typed beyond `min` or `max` is set to the limit when the field is left, and a text input stops at `maxLength`. The messages matter most for values that were already stored. Such a value is shown as it is, with its message after you press Save.
+Often the control prevents the mistake: a number typed beyond `min` or `max` is set to the limit when the field is left, a number can be [rounded to the control's step](#field-keys), and a text input stops at `maxLength`. The messages matter most for values that were already stored. Such a value is shown as it is, with its message after you press Save.
 
 **The server decides what is valid.** The checks on the screen are there to help the person. Anyone can send a request without the screen, so check every value again in PHP.
 
@@ -566,7 +579,7 @@ All three ignore edits while the values are loading and after a failed load. `sa
 
 ### `option`
 
-It uses WordPress's settings route, `/wp/v2/settings`, which only people with the capability `manage_options` can use. WordPress offers an option there only if you register it with a schema that lists every field:
+It uses WordPress's settings route, `/wp/v2/settings`, which only people with the capability `manage_options` can use. WordPress offers an option there only if you register it with `show_in_rest`. List every field in the schema, because WordPress refuses a value with a key that the schema does not know:
 
 ```php
 add_action( 'init', function () {
@@ -591,7 +604,9 @@ add_action( 'init', function () {
 } );
 ```
 
-The second argument is the option's name, and has to be the app id. The Composer package does this for you.
+The second argument is the option's name, and has to be the app id.
+
+You can set `'additionalProperties' => true` in the schema instead of listing the fields. WordPress then accepts any key with any value, so check the values yourself in a `sanitize_callback`. The Composer package registers the option for you in this way, and checks each field itself.
 
 ### `user`
 
@@ -802,7 +817,7 @@ createSocketsWpRoot( 'my_forum', {
 
 ## Upgrading from 0.1
 
-Version 0.2 draws every page with DataForms and replaces naming conventions with functions. The names below are gone. A removed config key gives one console warning that names its replacement. It has no other effect.
+Version 0.2 draws every page with DataForms and replaces naming conventions with functions. The names below are gone. The page option `mode`, the type `dataform`, and `grid`, `itemStyle` and `responsive` on a group or repeater each give one console warning that names the replacement. The others give none.
 
 | In 0.1 | Now |
 |---|---|
@@ -810,6 +825,9 @@ Version 0.2 draws every page with DataForms and replaces naming conventions with
 | Page option `mode: 'panel'` | `sections: 'stack'`, the default |
 | Socket type `dataform` | `group` with a `layout`. The old type shows the "Unknown socket type" notice, and its children are not drawn. |
 | `grid`, `itemStyle` and `responsive` on a group or repeater | A DataForms layout such as `row` |
+| `style` and `responsive` on a field, `style` on a repeater | Nothing. They are ignored without a warning. |
+| In tabs, a group's `title`, used before its `label` | Only `label` is used. `title` is ignored without a warning. |
+| In tabs, a tab for each field outside a group | All these fields share the first tab, named after the page's `title`. Put a field in a group to give it a tab. |
 | Filter `{appId}Sockets.socketType{Type}` and action `sockets.loadTypes` | `registerFieldType( appId, name, … )`. The component gets `value` and `onChange` as props. |
 | Filter `sockets_data_helper_{appId}` | The page option `store` |
 | `useOptionDataHelper` | `useOptionStore` |
@@ -821,7 +839,14 @@ Version 0.2 draws every page with DataForms and replaces naming conventions with
 
 The filters do not warn: a function hooked to one is simply never called. The npm package no longer sets a global variable either, so import what you need.
 
-Two things change in what is stored. A cleared number is stored as `null`, and a choice is stored with the type you declared. Look for strict comparisons in your PHP code that rely on the old forms.
+What is stored changes too, when a field is edited:
+
+- A number is stored as a number. In 0.1 a `number` field outside a `dataform` stored what was typed, as a string such as `"5"`.
+- A cleared number is stored as `null`.
+- A choice is stored with the type you declared. In 0.1 a `select` outside a `dataform` stored a string.
+- A new repeater row is stored with the defaults of its fields. In 0.1 it started empty.
+
+Look for strict comparisons in your PHP code that rely on the old forms, such as `'5' === $value`.
 
 ## License
 

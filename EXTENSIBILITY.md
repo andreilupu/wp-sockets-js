@@ -63,7 +63,7 @@ If a component throws an error, a notice takes its place and the rest of the pag
 
 ### Showing a value
 
-DataForms shows a value without a control in two places: in a read-only field, and in the summary of a `panel` group. Your `render` is used there. It receives `{ socket, value }`.
+DataForms shows a value without a control in a read-only field, in the summary of a `panel` group, and in the header of a `card` or `details` group whose layout names the field as its `summary`. Your `render` is used in all of them. It receives `{ socket, value }`.
 
 ```js
 import {
@@ -356,7 +356,7 @@ Some rules:
 
 - `renderSection` draws the `label` and `description` of the section it is given. If your layout shows the label itself, pass `{ ...section, label: '' }`, or it appears twice. A run of fields never gets a heading from `renderSection`.
 - Pass on the `id` unchanged. An id that the page does not know gives an empty form, without an error.
-- A `card` group with an empty label has no header, so it cannot be folded. For `panel` and `details` groups the label is what the person clicks, so keep it.
+- A `card` group with an empty label has no header, so it cannot be folded. For a `panel` group, and for a `details` group without a `summary`, the label is what the person clicks, so keep it. A `details` group with a `summary` shows the value of that field there, and not the label.
 - Only the `card` layout draws a group's description. If you want it for the others, show `section.description` yourself.
 - You do not have to draw every section at once. The page checks all of them before a save, drawn or not.
 
@@ -441,26 +441,30 @@ The dependency makes your script run after the package's. The page is drawn a li
 The page's config then uses the new type:
 
 ```php
-wp_sockets_register_page(
-	'my-slider',
-	array(
-		'id'         => 'my_slider',
-		'page_title' => 'My Slider',
-		'menu_title' => 'My Slider',
-		'sockets'    => array(
-			array(
-				'id'     => 'tilt',
-				'type'   => 'angle',
-				'label'  => 'Tilt',
-				'schema' => array(
-					'type'    => 'integer',
-					'minimum' => 0,
-					'maximum' => 360,
+use function WPSockets\Core\wp_sockets_register_page;
+
+add_action( 'init', function () {
+	wp_sockets_register_page(
+		'my-slider',
+		array(
+			'id'         => 'my_slider',
+			'page_title' => 'My Slider',
+			'menu_title' => 'My Slider',
+			'sockets'    => array(
+				array(
+					'id'     => 'tilt',
+					'type'   => 'angle',
+					'label'  => 'Tilt',
+					'schema' => array(
+						'type'    => 'integer',
+						'minimum' => 0,
+						'maximum' => 360,
+					),
 				),
 			),
-		),
-	)
-);
+		)
+	);
+} );
 ```
 
 If you load the script file yourself (`dist/index.umd.js` in the npm package), keep two things in mind:
