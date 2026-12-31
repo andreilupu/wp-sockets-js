@@ -54,6 +54,10 @@ const renderApp = ( options = {} ) =>
 		} )
 	);
 
+// The notice text is also copied into the `a11y-speak` live region, so look for
+// it in the notice itself.
+const queryNotice = () => document.querySelector( '.components-notice' );
+
 const clickSave = async () => {
 	await act( async () => {
 		fireEvent.click( screen.getByRole( 'button', { name: 'Save' } ) );
@@ -65,7 +69,7 @@ describe( 'save notice', () => {
 		useOptionDataHelper.mockReturnValue( helper() );
 		renderApp();
 
-		expect( screen.queryByRole( 'status' ) ).toBeNull();
+		expect( queryNotice() ).toBeNull();
 	} );
 
 	it( 'confirms a successful save', async () => {
@@ -73,9 +77,8 @@ describe( 'save notice', () => {
 		renderApp();
 		await clickSave();
 
-		const notice = screen.getByRole( 'status' );
-		expect( notice.textContent ).toContain( 'Settings saved.' );
-		expect( notice.getAttribute( 'data-status' ) ).toBe( 'success' );
+		expect( queryNotice() ).toHaveTextContent( 'Settings saved.' );
+		expect( queryNotice() ).toHaveClass( 'is-success' );
 	} );
 
 	it( 'reports a save that resolved with nothing', async () => {
@@ -85,9 +88,8 @@ describe( 'save notice', () => {
 		renderApp();
 		await clickSave();
 
-		const notice = screen.getByRole( 'status' );
-		expect( notice.textContent ).toContain( 'could not be saved' );
-		expect( notice.getAttribute( 'data-status' ) ).toBe( 'error' );
+		expect( queryNotice() ).toHaveTextContent( 'could not be saved' );
+		expect( queryNotice() ).toHaveClass( 'is-error' );
 	} );
 
 	it( 'reports a save that threw', async () => {
@@ -99,9 +101,7 @@ describe( 'save notice', () => {
 		renderApp();
 		await clickSave();
 
-		expect(
-			screen.getByRole( 'status' ).getAttribute( 'data-status' )
-		).toBe( 'error' );
+		expect( queryNotice() ).toHaveClass( 'is-error' );
 	} );
 
 	it( 'uses the messages passed in the options', async () => {
@@ -109,25 +109,23 @@ describe( 'save notice', () => {
 		renderApp( { savedMessage: 'All good.' } );
 		await clickSave();
 
-		expect( screen.getByRole( 'status' ).textContent ).toContain(
-			'All good.'
-		);
+		expect( queryNotice() ).toHaveTextContent( 'All good.' );
 	} );
 
 	it( 'can be dismissed', async () => {
 		useOptionDataHelper.mockReturnValue( helper() );
 		renderApp();
 		await clickSave();
-		fireEvent.click( screen.getByRole( 'button', { name: 'Dismiss' } ) );
+		fireEvent.click( screen.getByRole( 'button', { name: 'Close' } ) );
 
-		expect( screen.queryByRole( 'status' ) ).toBeNull();
+		expect( queryNotice() ).toBeNull();
 	} );
 
 	it( 'drops the confirmation once something is edited again', async () => {
 		useOptionDataHelper.mockReturnValue( helper() );
 		const { rerender } = renderApp();
 		await clickSave();
-		expect( screen.getByRole( 'status' ) ).toBeTruthy();
+		expect( queryNotice() ).not.toBeNull();
 
 		useOptionDataHelper.mockReturnValue(
 			helper( { hasUnsavedEdits: true } )
@@ -141,6 +139,6 @@ describe( 'save notice', () => {
 			} )
 		);
 
-		expect( screen.queryByRole( 'status' ) ).toBeNull();
+		expect( queryNotice() ).toBeNull();
 	} );
 } );

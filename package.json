@@ -47,22 +47,26 @@
 		"@testing-library/react": "^16.3.2",
 		"@testing-library/user-event": "^14.6.1",
 		"@types/react-dom": "^19.2.3",
+		"@wordpress/api-fetch": "^7.51.0",
 		"@wordpress/components": "^37.0.0",
 		"@wordpress/compose": "^8.4.0",
 		"@wordpress/core-data": "^7.51.0",
 		"@wordpress/data": "^10.51.0",
 		"@wordpress/element": "^8.3.0",
 		"@wordpress/hooks": "^4.51.0",
+		"@wordpress/i18n": "^6.30.0",
 		"@wordpress/scripts": "^31.0.0",
 		"microbundle": "^0.15.1"
 	},
 	"peerDependencies": {
+		"@wordpress/api-fetch": "*",
 		"@wordpress/components": ">=30.8.0",
 		"@wordpress/compose": ">=7.35.0",
 		"@wordpress/core-data": "*",
 		"@wordpress/data": ">=10.35.0",
 		"@wordpress/element": ">=6.35.0",
-		"@wordpress/hooks": "*"
+		"@wordpress/hooks": "*",
+		"@wordpress/i18n": "*"
 	},
 	"keywords": [
 		"wordpress",
