@@ -312,10 +312,41 @@ describe( 'compileSockets: choices', () => {
 } );
 
 describe( 'compileSockets: limits', () => {
-	it( 'passes on limits as the numbers DataForms expects', () => {
+	it( 'checks the limits of a number itself', () => {
+		const { isValid } = compileField( {
+			type: 'number',
+			min: '1',
+			max: 9.5,
+		} );
+
+		// On the input they would make the control change the value.
+		expect( isValid ).toEqual( {
+			elements: false,
+			custom: expect.any( Function ),
+		} );
+		expect( isValid.custom( { f: 0.5 } ) ).toBe(
+			'Value is below the minimum.'
+		);
+		expect( isValid.custom( { f: 9.51 } ) ).toBe(
+			'Value is above the maximum.'
+		);
+		expect( isValid.custom( { f: 9.5 } ) ).toBeNull();
+		expect( isValid.custom( { f: null } ) ).toBeNull();
+	} );
+
+	it( 'passes on the limits of a number to a component of the app', () => {
+		registerFieldType( 'limits', 'own', {
+			edit: Component,
+			type: 'number',
+		} );
+
 		expect(
-			compileField( { type: 'number', min: '1', max: 9.5 } ).isValid
+			compileField( { type: 'own', min: '1', max: 9.5 }, 'limits' )
+				.isValid
 		).toEqual( { elements: false, min: 1, max: 9.5 } );
+	} );
+
+	it( 'passes on a longest text as a number', () => {
 		expect(
 			compileField( { type: 'text', maxLength: '20' } ).isValid
 		).toEqual( { elements: false, maxLength: 20 } );
@@ -328,9 +359,14 @@ describe( 'compileSockets: limits', () => {
 	} );
 
 	it( 'sets no limit for an empty one', () => {
-		expect(
-			compileField( { type: 'number', min: '', max: null } ).isValid
-		).toEqual( { elements: false } );
+		const { isValid } = compileField( {
+			type: 'number',
+			min: '',
+			max: null,
+		} );
+
+		expect( isValid.custom( { f: -1 } ) ).toBeNull();
+		expect( isValid.custom( { f: 1 } ) ).toBeNull();
 	} );
 
 	it.each( [

@@ -32,6 +32,7 @@ import { useOptionStore } from '../stores/useOptionStore';
 import { useRestStore } from '../stores/useRestStore';
 import { useUserStore } from '../stores/useUserStore';
 import { warnOnce } from '../utils/warn-once';
+import { keepNumbers } from './keepNumbers';
 
 const BUILT_IN_STORES = new Map( [
 	[ 'option', useOptionStore ],
@@ -304,6 +305,7 @@ function LoadedPage( { options } ) {
 				</Notice>
 			) }
 			<div
+				{ ...keepNumbers }
 				ref={ content }
 				className={
 					store.isSaving

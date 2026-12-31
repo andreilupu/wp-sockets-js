@@ -164,6 +164,38 @@ const getComponents = ( socket, definition ) => {
 	};
 };
 
+/**
+ * The check of a number. The limits are not given to DataForms, which would set
+ * them on the input: the control then changes a value beyond them, and the
+ * browser counts the steps from `min`, so that it refuses values between them.
+ *
+ * @param {Object} socket The socket config.
+ * @param {string} type   `number` or `integer`.
+ * @return {(value: *) => ?string} Gives what is wrong with a value, or `null`.
+ */
+const createNumberCheck = ( socket, type ) => {
+	const { min, max } = getLimits( socket, type );
+
+	return ( value ) => {
+		if ( value === null || value === '' ) {
+			return null;
+		}
+		if ( ! Number.isFinite( value ) ) {
+			return __( 'Value must be a number.', 'wp-sockets' );
+		}
+		if ( type === 'integer' && ! Number.isInteger( value ) ) {
+			return __( 'Value must be an integer.', 'wp-sockets' );
+		}
+		// A limit that is not a number is no limit.
+		if ( value < min ) {
+			return __( 'Value is below the minimum.', 'wp-sockets' );
+		}
+		return value > max
+			? __( 'Value is above the maximum.', 'wp-sockets' )
+			: null;
+	};
+};
+
 const compileField = ( socket, definition, scope ) => {
 	const { id, readOnly } = socket;
 	const { kind, type, textual } = definition ?? { kind: 'custom' };
@@ -218,18 +250,33 @@ const compileField = ( socket, definition, scope ) => {
 		return field;
 	}
 
-	field.isValid = { elements: false, ...getLimits( socket, type ) };
+	const checks = [];
 
+	if ( kind !== 'custom' && valueType.numeric ) {
+		checks.push( createNumberCheck( socket, type ) );
+		field.isValid = { elements: false };
+	} else {
+		field.isValid = { elements: false, ...getLimits( socket, type ) };
+	}
 	if ( kind === 'choice' && choices.props.elements ) {
+		checks.push( ( value ) =>
+			value === '' ||
+			choices.props.elements.some(
+				( element ) => element.value === value
+			)
+				? null
+				: __( 'Choose one of the listed options.', 'wp-sockets' )
+		);
+	}
+	// DataForms has a check of its own for some types, which this replaces.
+	if ( checks.length ) {
 		field.isValid.custom = ( item ) => {
 			const value = getValue( { item } );
 
-			return value === '' ||
-				choices.props.elements.some(
-					( element ) => element.value === value
-				)
-				? null
-				: __( 'Choose one of the listed options.', 'wp-sockets' );
+			return checks.reduce(
+				( problem, check ) => problem ?? check( value ),
+				null
+			);
 		};
 	}
 	return field;

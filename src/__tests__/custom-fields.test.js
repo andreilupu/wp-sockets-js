@@ -619,7 +619,7 @@ describe( 'page form', () => {
 			{ initial: { n: 9 } }
 		);
 		expect( getForm().isValid ).toBe( false );
-		expect( getForm().validity ).toHaveProperty( 'n.max' );
+		expect( getForm().validity ).toHaveProperty( 'n.custom' );
 
 		change( 'N', '4' );
 		expect( getForm().isValid ).toBe( true );

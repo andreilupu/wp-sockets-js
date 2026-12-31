@@ -51,9 +51,15 @@ describe( 'validation', () => {
 		const input = screen.getByLabelText( 'N' );
 
 		change( input, '1' );
-		expect( getForm().validity ).toHaveProperty( 'n.min' );
+		expect( getForm().validity ).toHaveProperty(
+			'n.custom.message',
+			'Value is below the minimum.'
+		);
 		change( input, '6' );
-		expect( getForm().validity ).toHaveProperty( 'n.max' );
+		expect( getForm().validity ).toHaveProperty(
+			'n.custom.message',
+			'Value is above the maximum.'
+		);
 		expect( getForm().isValid ).toBe( false );
 		change( input, '5' );
 		expect( getForm().isValid ).toBe( true );

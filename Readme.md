@@ -449,15 +449,15 @@ You can add keys of your own. The package ignores them, and your own field types
 
 There is no `required` key and no pattern key. A field can always be left empty.
 
-**`step`** never stops a save, but the number control rounds to its own step. That step is `0.01`, unless `step` changes it:
+**`step`** never stops a save and never changes what was typed. It only sets how far the arrow keys move a `number`: by `0.01`, unless `step` changes that:
 
 - A power of ten below 1, such as `0.1` or `0.0001`, becomes the step of the control.
 - Another step with more than two decimals gives the control that many decimals: with `0.125` it works in steps of `0.001`.
 - Any other step, such as `5` or `0.25`, changes nothing. The control still works in steps of `0.01`.
 
-The arrows move the number by the step of the control. The control also **changes a typed value** to the nearest step, when the person presses Enter, and when they leave a field that has a `min`. So `1.125` becomes `1.13` in a field with `min: 0` and no `step`, and `0.25` becomes `0.3` with `min: 0, step: 0.1`. A stored value can change in the same way when someone only clicks into such a field and leaves it. If a number needs more than two decimals, give it a finer `step`, such as `0.0001`.
+An arrow key also rounds: in steps of `0.01`, the up arrow takes `1.125` to `1.14`. It does not stop at `min` or `max`. An `integer` always moves in steps of 1.
 
-An `integer` always works in steps of 1. It is rounded to a whole number on Enter and on leaving the field, with or without a `min`: `2.6` becomes `3`.
+**A number stays as it was typed.** Leaving the field or pressing Enter does not round it and does not set it to a limit, and a field that is only visited keeps its stored value. A number beyond `min` or `max`, or an `integer` with decimals, is reported when the page is saved.
 
 If values have to be multiples of your `step`, check that on the server.
 
@@ -555,7 +555,7 @@ While the values are loading the page shows a spinner. If they cannot be loaded 
 
 **What is checked.** Before a save the page checks `min`, `max`, `maxLength`, that a chosen value is one of `choices`, and what DataForms checks for the type itself, such as the form of an email address. The form of a `url` is not: for a malformed address the control shows the browser's own error, but Save still sends the value. An empty field is valid. Every section counts, also a tab that is not open, and every repeater row. If something is wrong, Save sends nothing and shows a notice that names the fields; each field then shows its own message.
 
-Often the control prevents the mistake: a number typed beyond `min` or `max` is set to the limit when the field is left, a number can be [rounded to the control's step](#field-keys), and a text input stops at `maxLength`. The messages matter most for values that were already stored. Such a value is shown as it is, with its message after you press Save.
+A text input stops at `maxLength`. A number beyond `min` or `max` can be typed: it [stays as it is](#field-keys) and is not saved. A value that was already stored and is not valid is shown as it is too, with its message after you press Save or leave the field.
 
 **The server decides what is valid.** The checks on the screen are there to help the person. Anyone can send a request without the screen, so check every value again in PHP.
 
