@@ -226,6 +226,46 @@ describe( 'custom fields', () => {
 		expect( document.body.innerHTML ).not.toMatch( /key-(one|two)/ );
 	} );
 
+	it.each( [
+		[ {}, 's3cret', '••••••••' ],
+		[ {}, 'a much longer s3cret', '••••••••' ],
+		[ {}, 1234, '••••••••' ],
+		[ {}, '', '' ],
+		[ {}, null, '' ],
+		[ {}, undefined, '' ],
+		[ {}, [ 'a', 'b' ], '2 rows' ],
+		[ {}, { a: 'x', b: 'y' }, '2 values' ],
+		[ { type: 'text' }, 's3cret', '••••••••' ],
+		[ { render: Render }, 's3cret', 'px: s3cret' ],
+	] )(
+		'shows a read-only password the app draws itself, registered with %j: %j',
+		async ( definition, value, text ) => {
+			const appId = 'own-password';
+			registerFieldType( appId, 'password', {
+				edit: Edit,
+				...definition,
+			} );
+
+			const { container } = await renderForm(
+				[
+					{
+						id: 'f',
+						type: 'password',
+						label: 'F:',
+						unit: 'px',
+						readOnly: true,
+					},
+				],
+				{ appId, initial: { f: value } }
+			);
+
+			expect( container.textContent ).toBe( `F:${ text }` );
+			expect( document.body.innerHTML.includes( 's3cret' ) ).toBe(
+				!! definition.render
+			);
+		}
+	);
+
 	it( 'shows the rows of a registered type without an edit as a summary', async () => {
 		registerFieldType( APP, 'list', { type: 'array' } );
 

@@ -60,10 +60,16 @@ export function CustomEdit( { data, field, onChange, validity } ) {
 // DataForms shows nothing for a simple value of these types.
 const TYPES_WITHOUT_SIMPLE_VALUE = [ 'array', 'media' ];
 
+// One length for every value, so that it tells nothing about it.
+const PASSWORD_MASK = '••••••••';
+
 const isSimple = ( value ) =>
 	[ 'string', 'number', 'boolean' ].includes( typeof value );
 
-const summarize = ( value, type ) => {
+const summarize = ( value, isPassword = false ) => {
+	if ( isPassword && isSimple( value ) && value !== '' ) {
+		return PASSWORD_MASK;
+	}
 	if ( typeof value === 'boolean' ) {
 		return value ? __( 'Yes', 'wp-sockets' ) : __( 'No', 'wp-sockets' );
 	}
@@ -77,7 +83,7 @@ const summarize = ( value, type ) => {
 	const rows = toRows( value );
 
 	// The values of a password are never shown, only counted.
-	if ( type !== 'password' && rows?.length && rows.every( isSimple ) ) {
+	if ( ! isPassword && rows?.length && rows.every( isSimple ) ) {
 		return rows.map( ( row ) => summarize( row ) ).join( ', ' );
 	}
 
@@ -134,25 +140,30 @@ function TypeRender( { item, field } ) {
  */
 export function CustomRender( { item, field } ) {
 	const compiled = useContext( FormContext ).compiled.byId[ field.id ];
-	const { render: Render, type } = compiled.definition;
+	const { socket, definition } = compiled;
+	const { render: Render, type } = definition;
 	const value = field.getValue( { item } );
 
 	if ( Render ) {
 		return (
 			<ErrorBoundary>
-				<Render socket={ compiled.socket } value={ value } />
+				<Render socket={ socket } value={ value } />
 			</ErrorBoundary>
 		);
 	}
 
+	// An app can draw the built-in `password` itself and declare no type, or
+	// one that DataForms would show in plain text.
+	const isPassword = type === 'password' || socket.type === 'password';
 	const hasTypeRender =
 		type &&
+		( type === 'password' || ! isPassword ) &&
 		! TYPES_WITHOUT_SIMPLE_VALUE.includes( type ) &&
 		typeof value !== 'object';
 
 	return hasTypeRender ? (
 		<TypeRender item={ item } field={ compiled.field } />
 	) : (
-		summarize( value, type )
+		summarize( value, isPassword )
 	);
 }
