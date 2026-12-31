@@ -57,6 +57,12 @@ export function CustomEdit( { data, field, onChange, validity } ) {
 	);
 }
 
+// DataForms shows nothing for a simple value of these types.
+const TYPES_WITHOUT_SIMPLE_VALUE = [ 'array', 'media' ];
+
+const isSimple = ( value ) =>
+	[ 'string', 'number', 'boolean' ].includes( typeof value );
+
 const summarize = ( value ) => {
 	if ( typeof value === 'boolean' ) {
 		return value ? __( 'Yes', 'wp-sockets' ) : __( 'No', 'wp-sockets' );
@@ -69,6 +75,11 @@ const summarize = ( value ) => {
 	}
 
 	const rows = toRows( value );
+
+	if ( rows?.length && rows.every( isSimple ) ) {
+		return rows.map( summarize ).join( ', ' );
+	}
+
 	const count = ( rows ?? Object.keys( value ) ).length;
 
 	if ( ! count ) {
@@ -132,7 +143,13 @@ export function CustomRender( { item, field } ) {
 			</ErrorBoundary>
 		);
 	}
-	return type && typeof value !== 'object' ? (
+
+	const hasTypeRender =
+		type &&
+		! TYPES_WITHOUT_SIMPLE_VALUE.includes( type ) &&
+		typeof value !== 'object';
+
+	return hasTypeRender ? (
 		<TypeRender item={ item } field={ compiled.field } />
 	) : (
 		summarize( value )
