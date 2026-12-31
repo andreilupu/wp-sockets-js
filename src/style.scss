@@ -15,8 +15,7 @@
 		cursor: wait;
 	}
 
-	&__loader-spinner {
-		float: none;
+	&__loader-spinner.components-spinner {
 		margin: 0;
 	}
 
@@ -37,6 +36,15 @@
 }
 
 .wp-sockets-repeater {
+	border: 0;
+	margin: 0;
+	min-width: 0;
+	padding: 0;
+
+	&__description {
+		margin: 0 0 10px;
+	}
+
 	&__row {
 		border: 1px solid #ccc;
 		padding: 10px;

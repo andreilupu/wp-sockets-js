@@ -1,6 +1,6 @@
 {
 	"name": "@andreilupu/wp-sockets-js",
-	"version": "0.1.0-alpha.5",
+	"version": "0.2.0-alpha.1",
 	"description": "A flexible package for building WordPress Admin Pages using React components",
 	"source": "src/index.js",
 	"main": "dist/index.js",
@@ -9,24 +9,22 @@
 	"types": "dist/index.d.ts",
 	"exports": {
 		".": {
+			"types": "./dist/index.d.ts",
 			"import": "./dist/index.module.js",
 			"require": "./dist/index.js"
 		},
-		"./legacy": {
-			"import": "./dist/legacy.module.js",
-			"require": "./dist/legacy.js"
-		},
 		"./style.css": "./dist/index.css",
-		"./legacy/style.css": "./dist/legacy.css",
 		"./package.json": "./package.json"
 	},
 	"files": [
 		"dist",
-		"src"
+		"src",
+		"!src/__tests__",
+		"!src/__mocks__",
+		"EXTENSIBILITY.md"
 	],
 	"scripts": {
-		"build": "rm -rf build && wp-scripts build",
-		"build:package": "microbundle --name WPSockets --jsx React.createElement --external react,react-dom,react/jsx-runtime,@wordpress/element,@wordpress/hooks,@wordpress/components,@wordpress/data,@wordpress/compose,@wordpress/i18n,@wordpress/core-data,@wordpress/private-apis,@wordpress/theme,@wordpress/date,@wordpress/primitives,@wordpress/deprecated,@wordpress/keycodes,@wordpress/warning,@wordpress/a11y,@wordpress/rich-text --globals react=React,react-dom=ReactDOM,react/jsx-runtime=ReactJSXRuntime,@wordpress/element=wp.element,@wordpress/hooks=wp.hooks,@wordpress/components=wp.components,@wordpress/data=wp.data,@wordpress/compose=wp.compose,@wordpress/i18n=wp.i18n,@wordpress/core-data=wp.coreData,@wordpress/private-apis=wp.privateApis,@wordpress/theme=wp.theme,@wordpress/date=wp.date,@wordpress/primitives=wp.primitives,@wordpress/deprecated=wp.deprecated,@wordpress/keycodes=wp.keycodes,@wordpress/warning=wp.warning,@wordpress/a11y=wp.a11y,@wordpress/rich-text=wp.richText",
+		"build:package": "rm -rf dist && build() { microbundle --name WPSockets --jsxImportSource react --no-generateTypes --external react,react-dom,react/jsx-runtime,@wordpress/api-fetch,@wordpress/element,@wordpress/hooks,@wordpress/components,@wordpress/data,@wordpress/compose,@wordpress/i18n,@wordpress/core-data,@wordpress/private-apis,@wordpress/theme,@wordpress/date,@wordpress/primitives,@wordpress/deprecated,@wordpress/keycodes,@wordpress/warning,@wordpress/a11y,@wordpress/rich-text --globals react=React,react-dom=ReactDOM,react/jsx-runtime=ReactJSXRuntime,@wordpress/api-fetch=wp.apiFetch,@wordpress/element=wp.element,@wordpress/hooks=wp.hooks,@wordpress/components=wp.components,@wordpress/data=wp.data,@wordpress/compose=wp.compose,@wordpress/i18n=wp.i18n,@wordpress/core-data=wp.coreData,@wordpress/private-apis=wp.privateApis,@wordpress/theme=wp.theme,@wordpress/date=wp.date,@wordpress/primitives=wp.primitives,@wordpress/deprecated=wp.deprecated,@wordpress/keycodes=wp.keycodes,@wordpress/warning=wp.warning,@wordpress/a11y=wp.a11y,@wordpress/rich-text=wp.richText \"$@\"; } && build --format modern,esm,cjs && build --format umd --define process.env.NODE_ENV=production && cp src/index.d.ts dist/index.d.ts",
 		"check-engines": "wp-scripts check-engines",
 		"check-licenses": "wp-scripts check-licenses",
 		"format": "wp-scripts format",
@@ -35,34 +33,52 @@
 		"lint:md:docs": "wp-scripts lint-md-docs",
 		"lint:pkg-json": "wp-scripts lint-pkg-json",
 		"packages-update": "wp-scripts packages-update",
-		"prepare": "npm run build:package && npm run build:package:legacy",
-		"start": "wp-scripts start",
+		"prepare": "npm run build:package",
+		"prepublishOnly": "npm run test:unit && npm run build:package && npm run test:package",
 		"test:e2e": "wp-scripts test-e2e",
-		"test:unit": "wp-scripts test-unit-js",
-		"build:package:legacy": "microbundle src/index-legacy.js --output dist/legacy.js --name WPSockets --jsx React.createElement --external react,react-dom,react/jsx-runtime,@wordpress/element,@wordpress/hooks,@wordpress/components,@wordpress/data,@wordpress/compose,@wordpress/i18n,@wordpress/core-data,@wordpress/private-apis,@wordpress/theme,@wordpress/date,@wordpress/primitives,@wordpress/deprecated,@wordpress/keycodes,@wordpress/warning,@wordpress/a11y,@wordpress/rich-text --globals react=React,react-dom=ReactDOM,react/jsx-runtime=ReactJSXRuntime,@wordpress/element=wp.element,@wordpress/hooks=wp.hooks,@wordpress/components=wp.components,@wordpress/data=wp.data,@wordpress/compose=wp.compose,@wordpress/i18n=wp.i18n,@wordpress/core-data=wp.coreData,@wordpress/private-apis=wp.privateApis,@wordpress/theme=wp.theme,@wordpress/date=wp.date,@wordpress/primitives=wp.primitives,@wordpress/deprecated=wp.deprecated,@wordpress/keycodes=wp.keycodes,@wordpress/warning=wp.warning,@wordpress/a11y=wp.a11y,@wordpress/rich-text=wp.richText"
+		"test:package": "wp-scripts test-unit-js --config jest.package.config.js",
+		"test:unit": "wp-scripts test-unit-js"
 	},
 	"devDependencies": {
 		"@testing-library/dom": "^10.4.1",
 		"@testing-library/jest-dom": "^7.0.0",
 		"@testing-library/react": "^16.3.2",
 		"@testing-library/user-event": "^14.6.1",
+		"@types/react": "^19.2.7",
 		"@types/react-dom": "^19.2.3",
+		"@wordpress/api-fetch": "^7.51.0",
 		"@wordpress/components": "^37.0.0",
 		"@wordpress/compose": "^8.4.0",
 		"@wordpress/core-data": "^7.51.0",
 		"@wordpress/data": "^10.51.0",
+		"@wordpress/dataviews": "21.0.1",
 		"@wordpress/element": "^8.3.0",
-		"@wordpress/hooks": "^4.51.0",
+		"@wordpress/i18n": "^6.30.0",
 		"@wordpress/scripts": "^31.0.0",
-		"microbundle": "^0.15.1"
+		"microbundle": "^0.15.1",
+		"typescript": "^6.0.3"
 	},
 	"peerDependencies": {
+		"@types/react": ">=18",
+		"@wordpress/a11y": "*",
+		"@wordpress/api-fetch": "*",
 		"@wordpress/components": ">=30.8.0",
 		"@wordpress/compose": ">=7.35.0",
 		"@wordpress/core-data": "*",
 		"@wordpress/data": ">=10.35.0",
+		"@wordpress/date": "*",
 		"@wordpress/element": ">=6.35.0",
-		"@wordpress/hooks": "*"
+		"@wordpress/i18n": "*",
+		"@wordpress/primitives": "*",
+		"@wordpress/private-apis": "*",
+		"@wordpress/theme": "*",
+		"react": ">=18",
+		"react-dom": ">=18"
+	},
+	"peerDependenciesMeta": {
+		"@types/react": {
+			"optional": true
+		}
 	},
 	"keywords": [
 		"wordpress",
@@ -80,8 +96,5 @@
 		"url": "https://github.com/andreilupu/wp-sockets-js/issues"
 	},
 	"homepage": "https://github.com/andreilupu/wp-sockets-js#readme",
-	"dependencies": {
-		"@wordpress/dataviews": "^21.0.1"
-	},
 	"style": "dist/index.css"
 }
