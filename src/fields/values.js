@@ -16,6 +16,28 @@ const UNREADABLE = Symbol( 'unreadable' );
 const isStringOrNumber = ( value ) =>
 	typeof value === 'string' || typeof value === 'number';
 
+/**
+ * A choice's value in the type its field holds, so that the screen can find the
+ * stored value among the elements.
+ *
+ * @param {*}       value           Value as the choice declares it.
+ * @param {Object}  rules           The field's rules.
+ * @param {boolean} [rules.numeric] Whether the field holds a number.
+ * @param {boolean} [rules.textual] Whether the field holds text.
+ * @return {*} The value; as declared when it has no reading of that type.
+ */
+export function toChoiceValue( value, { numeric, textual } ) {
+	let read = UNREADABLE;
+
+	if ( numeric ) {
+		read = readNumber( value );
+	} else if ( textual ) {
+		read = readText( value );
+	}
+
+	return read === UNREADABLE || read === null ? value : read;
+}
+
 const matchChoice = ( value, choices = [] ) => {
 	const match = choices.find(
 		( choice ) => String( choice.value ) === String( value )
@@ -60,14 +82,16 @@ const readNumber = ( value ) => {
 		: UNREADABLE;
 };
 
+const readText = ( value ) => {
+	// PHP casts `false` to an empty string.
+	if ( typeof value === 'boolean' ) {
+		return value ? '1' : '';
+	}
+	return isStringOrNumber( value ) ? String( value ) : UNREADABLE;
+};
+
 const READERS = {
-	text: ( value ) => {
-		// PHP casts `false` to an empty string.
-		if ( typeof value === 'boolean' ) {
-			return value ? '1' : '';
-		}
-		return isStringOrNumber( value ) ? String( value ) : UNREADABLE;
-	},
+	text: readText,
 	number: readNumber,
 	integer: readNumber,
 	boolean: ( value ) => {
@@ -76,10 +100,14 @@ const READERS = {
 		}
 		return FALSE_SPELLINGS.includes( value ) ? false : UNREADABLE;
 	},
-	choice: ( value, { choices, numeric } ) => {
-		// A cleared number is stored as `null`.
-		if ( numeric && value === null ) {
-			return '';
+	choice: ( value, { choices, numeric, textual } ) => {
+		// A number or text field with choices reads as it would without them.
+		if ( numeric ) {
+			// A cleared number is shown as the empty choice.
+			return readNumber( value ) ?? '';
+		}
+		if ( textual ) {
+			return readText( value );
 		}
 		return isStringOrNumber( value )
 			? matchChoice( value, choices )
@@ -108,6 +136,7 @@ const EMPTY = {
  * @param {*}       [rules.default] Declared default.
  * @param {Array}   [rules.choices] Elements of a choice.
  * @param {boolean} [rules.numeric] Whether a choice belongs to a number field.
+ * @param {boolean} [rules.textual] Whether a choice belongs to a text field.
  * @return {*} The value, or the default when it cannot be read as its kind.
  */
 export function normalizeValue( kind, value, rules ) {
@@ -134,9 +163,10 @@ export function normalizeValue( kind, value, rules ) {
  * @param {Object}  rules           The field's rules.
  * @param {Array}   [rules.choices] Elements of a choice.
  * @param {boolean} [rules.numeric] Whether a choice belongs to a number field.
+ * @param {boolean} [rules.textual] Whether a choice belongs to a text field.
  * @return {*} The value to store.
  */
-export function toStoredValue( kind, value, { choices, numeric } ) {
+export function toStoredValue( kind, value, { choices, numeric, textual } ) {
 	const unset = value === undefined || value === null;
 
 	switch ( kind ) {
@@ -151,13 +181,20 @@ export function toStoredValue( kind, value, { choices, numeric } ) {
 		case 'text':
 			return unset ? '' : value;
 		case 'choice':
-			if ( numeric && ( unset || value === '' ) ) {
-				return null;
-			}
 			// DataForms' select and radio hand back strings.
-			return unset ? '' : matchChoice( value, choices );
+			if ( numeric ) {
+				const number = readNumber( value ?? null );
+				return number === UNREADABLE ? null : number;
+			}
+			if ( unset ) {
+				return '';
+			}
+			return textual
+				? toChoiceValue( value, { textual } )
+				: matchChoice( value, choices );
 		case 'boolean':
-			return !! value;
+			// A radio or select control hands back a string such as "false".
+			return READERS.boolean( value ) === true;
 		default:
 			return value;
 	}

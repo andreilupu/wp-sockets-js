@@ -65,8 +65,18 @@ const kindOfType = ( type ) => {
 const hasChoices = ( socket ) =>
 	Array.isArray( socket.choices ) || typeof socket.choices === 'function';
 
+// A socket of these names keeps the type of the choice it matches, whatever
+// draws it.
+const isChoiceName = ( name ) =>
+	Object.prototype.hasOwnProperty.call( BUILT_IN, name ) &&
+	!! BUILT_IN[ name ].choice;
+
 const describeField = ( socket, { type, control, render, choice } ) => {
 	let kind = kindOfType( type );
+	const textual =
+		kind === 'text' && hasChoices( socket ) && ! isChoiceName( socket.type )
+			? true
+			: undefined;
 
 	if (
 		choice ||
@@ -81,6 +91,7 @@ const describeField = ( socket, { type, control, render, choice } ) => {
 		type,
 		control: kind === 'custom' ? control : socket.control ?? control,
 		render,
+		textual,
 	};
 };
 
@@ -90,7 +101,7 @@ const describeField = ( socket, { type, control, render, choice } ) => {
  *
  * @param {string} appId  The app the socket belongs to.
  * @param {Object} socket The socket config.
- * @return {?{kind: string, type: (string|undefined), control: (string|undefined), edit: (Function|undefined), render: (Function|undefined)}} `null` when the type is unknown.
+ * @return {?{kind: string, type: (string|undefined), control: (string|undefined), edit: (Function|undefined), render: (Function|undefined), textual: (boolean|undefined)}} `null` when the type is unknown. `textual` marks a text field with choices, whose value stays a string.
  */
 export function resolveType( appId, socket ) {
 	const registered = getFieldType( appId, socket.type );

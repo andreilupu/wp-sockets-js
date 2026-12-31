@@ -52,6 +52,47 @@ describe( 'resolveType', () => {
 		}
 	);
 
+	it.each( [
+		'text',
+		'textarea',
+		'email',
+		'url',
+		'password',
+		'color',
+		'date',
+		'datetime',
+	] )( 'marks a %s socket with choices as textual', ( name ) => {
+		const socket = { type: name, choices: [ 1 ] };
+
+		expect( resolveType( 'textual', socket ).textual ).toBe( true );
+		expect(
+			resolveType( 'textual', { type: name } ).textual
+		).toBeUndefined();
+	} );
+
+	it.each( [ 'select', 'radio', 'toggleGroup', 'number', 'integer' ] )(
+		'does not mark a %s socket as textual',
+		( name ) => {
+			const socket = { type: name, choices: [ 1 ] };
+
+			expect( resolveType( 'textual', socket ).textual ).toBeUndefined();
+		}
+	);
+
+	it( 'follows the socket name for a replaced radio', () => {
+		registerFieldType( 'textual-replaced', 'radio', { control: 'select' } );
+		registerFieldType( 'textual-replaced', 'x', { type: 'email' } );
+
+		expect(
+			resolveType( 'textual-replaced', { type: 'radio', choices: [ 1 ] } )
+				.textual
+		).toBeUndefined();
+		expect(
+			resolveType( 'textual-replaced', { type: 'x', choices: [ 1 ] } )
+				.textual
+		).toBe( true );
+	} );
+
 	it( 'leaves a boolean with choices a boolean', () => {
 		const socket = { type: 'checkbox', choices: [ 1 ] };
 

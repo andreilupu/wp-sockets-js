@@ -42,6 +42,19 @@ describe( 'asyncChoices', () => {
 		);
 	} );
 
+	it( 'gives elements in the type of the field', async () => {
+		const fn = () => Promise.resolve( [ 1 ] );
+		const textual = asyncChoices( fn, { textual: true } );
+
+		await expect( textual.getElements() ).resolves.toEqual( [
+			{ value: '1', label: '1' },
+		] );
+		expect( asyncChoices( fn, { textual: true } ) ).toBe( textual );
+		await expect( asyncChoices( fn ).getElements() ).resolves.toEqual( [
+			{ value: 1, label: '1' },
+		] );
+	} );
+
 	it( 'remembers the last list resolved', async () => {
 		let list = [ 'a' ];
 		const fn = () => Promise.resolve( list );
@@ -198,6 +211,98 @@ describe( 'normalizeValue', () => {
 		expect(
 			normalizeValue( 'repeater', { 0: { a: 1 }, 2: { a: 2 } }, {} )
 		).toEqual( [ { a: 1 }, { a: 2 } ] );
+	} );
+} );
+
+describe( 'a boolean picked in a radio or select control', () => {
+	it.each( [
+		[ 'false', false ],
+		[ '0', false ],
+		[ 'off', false ],
+		[ 'true', true ],
+		[ '1', true ],
+	] )( 'writes %p as %p', ( value, stored ) => {
+		expect( toStoredValue( 'boolean', value, {} ) ).toBe( stored );
+	} );
+} );
+
+describe( 'a number field with choices', () => {
+	const rules = {
+		numeric: true,
+		choices: toElements( [ '5', '6' ], { numeric: true } ),
+		default: 6,
+	};
+
+	it( 'has number elements, however the choices are written', () => {
+		expect( rules.choices ).toEqual( [
+			{ value: 5, label: '5' },
+			{ value: 6, label: '6' },
+		] );
+		expect( toElements( [ '', 'x' ], { numeric: true } ) ).toEqual( [
+			{ value: '', label: '' },
+			{ value: 'x', label: 'x' },
+		] );
+	} );
+
+	it.each( [ '5', '5.0', '05', ' 5', 5 ] )(
+		'reads and stores %p as the number 5',
+		( value ) => {
+			expect( normalizeValue( 'choice', value, rules ) ).toBe( 5 );
+			expect( toStoredValue( 'choice', value, rules ) ).toBe( 5 );
+		}
+	);
+
+	it( 'reads and stores an unlisted "7" as a number', () => {
+		expect( normalizeValue( 'choice', '7', rules ) ).toBe( 7 );
+		expect( toStoredValue( 'choice', '7', rules ) ).toBe( 7 );
+	} );
+
+	it.each( [ 'abc', true, {} ] )( 'shows the default for %p', ( value ) => {
+		expect( normalizeValue( 'choice', value, rules ) ).toBe( 6 );
+	} );
+
+	it.each( [ null, '' ] )( 'shows %p as cleared', ( value ) => {
+		expect( normalizeValue( 'choice', value, rules ) ).toBe( '' );
+		expect( toStoredValue( 'choice', value, rules ) ).toBeNull();
+	} );
+} );
+
+describe( 'a text field with choices', () => {
+	const rules = {
+		textual: true,
+		choices: toElements( [ 1, 2 ], { textual: true } ),
+		default: '2',
+	};
+
+	it( 'has string elements when the choices are numbers', () => {
+		expect( rules.choices ).toEqual( [
+			{ value: '1', label: '1' },
+			{ value: '2', label: '2' },
+		] );
+	} );
+
+	it.each( [ true, 1, '1' ] )( 'reads %p as "1"', ( value ) => {
+		expect( normalizeValue( 'choice', value, rules ) ).toBe( '1' );
+	} );
+
+	it( 'stores what is picked as a string', () => {
+		expect( toStoredValue( 'choice', '2', rules ) ).toBe( '2' );
+		expect( toStoredValue( 'choice', 2, rules ) ).toBe( '2' );
+		expect( toStoredValue( 'choice', undefined, rules ) ).toBe( '' );
+	} );
+
+	it.each( [ null, {} ] )( 'shows the default for %p', ( value ) => {
+		expect( normalizeValue( 'choice', value, rules ) ).toBe( '2' );
+	} );
+} );
+
+describe( 'a select', () => {
+	const rules = { choices: numbers, default: 2 };
+
+	it( 'keeps the type of the choice it matches', () => {
+		expect( normalizeValue( 'choice', '1', rules ) ).toBe( 1 );
+		expect( toStoredValue( 'choice', '1', rules ) ).toBe( 1 );
+		expect( normalizeValue( 'choice', true, rules ) ).toBe( 2 );
 	} );
 } );
 
