@@ -191,6 +191,10 @@ describe( 'custom fields', () => {
 		[ 'number', 4, '4.00' ],
 		[ 'boolean', true, 'True' ],
 		[ 'password', 'secret', '••••••••' ],
+		[ 'password', [ 'key-one', 'key-two' ], '2 rows' ],
+		[ 'password', { 0: 'key-one', 2: 'key-two' }, '2 rows' ],
+		[ 'password', { a: 'key-one', b: 'key-two' }, '2 values' ],
+		[ 'text', [ 'a', 'b' ], 'a, b' ],
 		[ 'color', '#ff0000', '#ff0000' ],
 		[ 'text', undefined, '' ],
 	] )(
@@ -210,6 +214,17 @@ describe( 'custom fields', () => {
 			expect( screen.getByLabelText( 'G' ) ).toBeInTheDocument();
 		}
 	);
+
+	it( 'keeps the values of a password list out of the document', async () => {
+		registerFieldType( APP, 'typed', { edit: Edit, type: 'password' } );
+
+		await renderForm( [ { id: 'f', type: 'typed', readOnly: true } ], {
+			initial: { f: [ 'key-one', 'key-two' ] },
+		} );
+
+		expect( screen.getByText( '2 rows' ) ).toBeInTheDocument();
+		expect( document.body.innerHTML ).not.toMatch( /key-(one|two)/ );
+	} );
 
 	it( 'shows the rows of a registered type without an edit as a summary', async () => {
 		registerFieldType( APP, 'list', { type: 'array' } );

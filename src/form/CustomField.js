@@ -63,7 +63,7 @@ const TYPES_WITHOUT_SIMPLE_VALUE = [ 'array', 'media' ];
 const isSimple = ( value ) =>
 	[ 'string', 'number', 'boolean' ].includes( typeof value );
 
-const summarize = ( value ) => {
+const summarize = ( value, type ) => {
 	if ( typeof value === 'boolean' ) {
 		return value ? __( 'Yes', 'wp-sockets' ) : __( 'No', 'wp-sockets' );
 	}
@@ -76,8 +76,9 @@ const summarize = ( value ) => {
 
 	const rows = toRows( value );
 
-	if ( rows?.length && rows.every( isSimple ) ) {
-		return rows.map( summarize ).join( ', ' );
+	// The values of a password are never shown, only counted.
+	if ( type !== 'password' && rows?.length && rows.every( isSimple ) ) {
+		return rows.map( ( row ) => summarize( row ) ).join( ', ' );
 	}
 
 	const count = ( rows ?? Object.keys( value ) ).length;
@@ -152,6 +153,6 @@ export function CustomRender( { item, field } ) {
 	return hasTypeRender ? (
 		<TypeRender item={ item } field={ compiled.field } />
 	) : (
-		summarize( value )
+		summarize( value, type )
 	);
 }
