@@ -17,6 +17,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies.
  */
+import { isPassword } from '../fields/types';
 import { toRows } from '../fields/values';
 import { FormContext } from './context';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -89,8 +90,8 @@ const PASSWORD_MASK = '••••••••';
 const isSimple = ( value ) =>
 	[ 'string', 'number', 'boolean' ].includes( typeof value );
 
-const summarize = ( value, isPassword = false ) => {
-	if ( isPassword && isSimple( value ) && value !== '' ) {
+const summarize = ( value, isSecret = false ) => {
+	if ( isSecret && isSimple( value ) && value !== '' ) {
 		return PASSWORD_MASK;
 	}
 	if ( typeof value === 'boolean' ) {
@@ -106,7 +107,7 @@ const summarize = ( value, isPassword = false ) => {
 	const rows = toRows( value );
 
 	// The values of a password are never shown, only counted.
-	if ( ! isPassword && rows?.length && rows.every( isSimple ) ) {
+	if ( ! isSecret && rows?.length && rows.every( isSimple ) ) {
 		return rows.map( ( row ) => summarize( row ) ).join( ', ' );
 	}
 
@@ -129,9 +130,9 @@ const summarize = ( value, isPassword = false ) => {
 };
 
 /**
- * Shows a value as DataForms does for the field's type: a masked password, a
- * formatted date, a choice's label. DataForms does not export those renders, so
- * a form of this one read-only field draws it.
+ * Shows a value as DataForms does for the field's type: a formatted date, a
+ * choice's label. DataForms does not export those renders, so a form of this
+ * one read-only field draws it.
  *
  * @param {Object} props       The component props.
  * @param {Object} props.item  The item to show.
@@ -153,8 +154,9 @@ function TypeRender( { item, field } ) {
 }
 
 /**
- * Shows a field without editing it: with the plugin's `render`, else as its
- * declared type does for a simple value, else with a summary.
+ * Shows a field without editing it: with the plugin's `render`, else a password
+ * with a mask, else as its declared type does for a simple value, else with a
+ * summary.
  *
  * @param {Object} props       The props DataForms gives.
  * @param {Object} props.item  The item to show.
@@ -175,18 +177,16 @@ export function CustomRender( { item, field } ) {
 		);
 	}
 
-	// An app can draw the built-in `password` itself and declare no type, or
-	// one that DataForms would show in plain text.
-	const isPassword = type === 'password' || socket.type === 'password';
+	const isSecret = isPassword( socket, definition );
 	const hasTypeRender =
 		type &&
-		( type === 'password' || ! isPassword ) &&
+		! isSecret &&
 		! TYPES_WITHOUT_SIMPLE_VALUE.includes( type ) &&
 		typeof value !== 'object';
 
 	return hasTypeRender ? (
 		<TypeRender item={ item } field={ compiled.field } />
 	) : (
-		summarize( value, isPassword )
+		summarize( value, isSecret )
 	);
 }

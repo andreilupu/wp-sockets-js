@@ -91,6 +91,7 @@ export function useRestStore( appId, { path } = {} ) {
 		const load = async () => {
 			try {
 				page.stored = toValues( await apiFetch( { path: page.path } ) );
+				page.loadError = null;
 			} catch ( error ) {
 				page.loadError = error;
 			}
@@ -103,9 +104,11 @@ export function useRestStore( appId, { path } = {} ) {
 		}
 	}, [ page ] );
 
+	// The page can be neither edited nor saved before its values are there.
+	const canWrite = () => ! page.isLoading && ! page.loadError;
+
 	const setSettings = ( settings ) => {
-		// The page cannot be edited before its values are there.
-		if ( page.isLoading || page.loadError ) {
+		if ( ! canWrite() ) {
 			return;
 		}
 		Object.assign( page.edits, settings );
@@ -115,6 +118,10 @@ export function useRestStore( appId, { path } = {} ) {
 	};
 
 	const saveSettings = async () => {
+		if ( ! canWrite() ) {
+			return false;
+		}
+
 		const data = { ...page.edits };
 
 		if ( ! Object.keys( data ).length ) {

@@ -297,6 +297,30 @@ export function describeStoreContract( name, { setup } ) {
 			expect( store().getSetting( 'a' ) ).toBe( 'edited' );
 		} );
 
+		it( 'resolves falsy and sends nothing while the values are loading', async () => {
+			const { store, requests, release } = await setup( {
+				stored: { a: 'one' },
+				holdLoad: true,
+			} );
+
+			act( () => store().setSetting( 'a', 'edited' ) );
+
+			expect( await save( store() ) ).toBeFalsy();
+			await release();
+
+			expect( requests ).toEqual( [] );
+			expect( store().getSetting( 'a' ) ).toBe( 'one' );
+		} );
+
+		it( 'resolves falsy and sends nothing after a failed load', async () => {
+			const { store, requests } = await setup( { failLoad: true } );
+
+			act( () => store().setSetting( 'a', 'edited' ) );
+
+			expect( await save( store() ) ).toBeFalsy();
+			expect( requests ).toEqual( [] );
+		} );
+
 		it( 'reports a failed load', async () => {
 			const { store } = await setup( { failLoad: true } );
 

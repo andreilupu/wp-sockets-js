@@ -96,6 +96,17 @@ const describeField = ( socket, { type, control, render, choice } ) => {
 };
 
 /**
+ * Whether a field holds a password, whose value is never shown. An app can
+ * redraw the built-in `password` and declare no type, or another one.
+ *
+ * @param {Object} socket     The socket config.
+ * @param {Object} definition What the socket resolved to.
+ * @return {boolean} Whether it does.
+ */
+export const isPassword = ( socket, definition ) =>
+	socket.type === 'password' || definition.type === 'password';
+
+/**
  * Resolves a socket to what draws it. A registration for the app wins over the
  * built-in of the same name.
  *

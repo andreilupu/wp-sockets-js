@@ -55,7 +55,6 @@ describe( 'compileSockets: fields', () => {
 		[ 'toggleGroup', 'text', 'toggleGroup' ],
 		[ 'email', 'email', undefined ],
 		[ 'url', 'url', undefined ],
-		[ 'password', 'password', undefined ],
 		[ 'color', 'color', undefined ],
 		[ 'date', 'date', undefined ],
 		[ 'datetime', 'datetime', undefined ],
@@ -65,6 +64,14 @@ describe( 'compileSockets: fields', () => {
 		expect( field.type ).toBe( dataType );
 		expect( field.Edit ).toBe( Edit );
 		expect( field.render ).toBeUndefined();
+	} );
+
+	it( "draws a password without DataForms' own render", () => {
+		const field = compileField( { type: 'password' } );
+
+		expect( field.type ).toBe( 'password' );
+		expect( field.Edit ).toBeUndefined();
+		expect( field.render ).toBe( CustomRender );
 	} );
 
 	it( 'compiles a repeater', () => {

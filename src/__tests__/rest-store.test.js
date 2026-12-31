@@ -6,7 +6,7 @@ import { act, waitFor } from '@testing-library/react';
 /**
  * WordPress dependencies.
  */
-import { createElement } from '@wordpress/element';
+import { createElement, Fragment, StrictMode } from '@wordpress/element';
 
 /**
  * Internal dependencies.
@@ -53,24 +53,26 @@ const releaseWith = ( letGo ) =>
  * Mounts the store for a path.
  *
  * @param {Object} storeOptions The store's options.
+ * @param {*}      [Wrapper]    What to render the page in.
  * @return {Promise<Object>} `store()`, the current store object, and `setPath( path )`.
  */
-async function mount( storeOptions ) {
+async function mount( storeOptions, Wrapper = Fragment ) {
 	let current;
 	const Page = ( props ) => {
 		current = useRestStore( 'test_app', props.storeOptions );
 		return null;
 	};
-	const { rerender } = await renderAsync(
-		createElement( Page, { storeOptions } )
-	);
+	const toPage = ( options ) =>
+		createElement(
+			Wrapper,
+			null,
+			createElement( Page, { storeOptions: options } )
+		);
+	const { rerender } = await renderAsync( toPage( storeOptions ) );
 
 	return {
 		store: () => current,
-		setPath: ( path ) =>
-			act( async () =>
-				rerender( createElement( Page, { storeOptions: { path } } ) )
-			),
+		setPath: ( path ) => act( async () => rerender( toPage( { path } ) ) ),
 	};
 }
 
@@ -241,8 +243,37 @@ describe( 'rest', () => {
 		expect( store().isLoading ).toBe( false );
 		expect( store().loadError ).toBeInstanceOf( Error );
 		expect( store().getSetting( 'a' ) ).toBeUndefined();
-		expect( await save( store ) ).toBe( true );
+		expect( await save( store ) ).toBe( false );
 		expect( handler ).not.toHaveBeenCalled();
+	} );
+
+	it( 'recovers when a failed load is followed by a successful one', async () => {
+		const requests = [];
+		let loads = 0;
+
+		mockApi( async ( { method, data } ) => {
+			if ( method === 'GET' ) {
+				loads++;
+				return loads === 1 ? fail() : { a: 'one' };
+			}
+			requests.push( data );
+			return data;
+		} );
+
+		// React runs the effect of a new component twice in strict mode.
+		const { store } = await mount( { path: PATH }, StrictMode );
+		await waitFor( () =>
+			expect( store().getSetting( 'a' ) ).toBe( 'one' )
+		);
+
+		expect( loads ).toBe( 2 );
+		expect( store().isLoading ).toBe( false );
+		expect( store().loadError ).toBeNull();
+
+		act( () => store().setSetting( 'a', 'edited' ) );
+
+		expect( await save( store ) ).toBe( true );
+		expect( requests ).toEqual( [ { a: 'edited' } ] );
 	} );
 
 	it( 'ignores a late answer for an old path', async () => {

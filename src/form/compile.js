@@ -14,7 +14,7 @@ import { __ } from '@wordpress/i18n';
  * Internal dependencies.
  */
 import { asyncChoices, toElements } from '../fields/choices';
-import { CONTROLS, resolveType } from '../fields/types';
+import { CONTROLS, isPassword, resolveType } from '../fields/types';
 import { normalizeValue, toStoredValue } from '../fields/values';
 import { getFieldType } from '../registry';
 import { warnOnce } from '../utils/warn-once';
@@ -146,15 +146,21 @@ const getChoices = ( socket, definition, valueType ) => {
 	return { props: { elements }, current: () => elements };
 };
 
-const getComponents = ( { kind, control, edit, render } ) => {
+const getComponents = ( socket, definition ) => {
+	const { kind, control, edit, render } = definition;
+
 	if ( kind === 'repeater' ) {
 		return { Edit: RepeaterEdit, render: RepeaterRender };
 	}
 	return {
 		Edit: edit ? CustomEdit : control ?? undefined,
 		// A custom value can be a list or an object, whatever the type, and
-		// DataForms cannot show one.
-		render: render || kind === 'custom' ? CustomRender : undefined,
+		// DataForms cannot show one. DataForms shows a password in plain text
+		// when it has choices or another type.
+		render:
+			render || kind === 'custom' || isPassword( socket, definition )
+				? CustomRender
+				: undefined,
 	};
 };
 
@@ -201,7 +207,7 @@ const compileField = ( socket, definition, scope ) => {
 		field.Edit = UnknownField;
 		field.render = UnknownField;
 	} else {
-		Object.assign( field, getComponents( definition ) );
+		Object.assign( field, getComponents( socket, definition ) );
 		field.format = getFormat( socket, type );
 	}
 

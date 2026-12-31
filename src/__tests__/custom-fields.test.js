@@ -266,6 +266,151 @@ describe( 'custom fields', () => {
 		}
 	);
 
+	const CHOICES = [
+		{ value: 's3cret', label: 'Secret label' },
+		{ value: 'other', label: 'Other label' },
+	];
+
+	it.each( [
+		[ 'redrawn by a control', { control: 'password' }, undefined ],
+		[ 'redrawn as text', { type: 'text' }, undefined ],
+		[ 'redrawn, with choices', { control: 'select' }, CHOICES ],
+		[ 'built-in, with choices', undefined, CHOICES ],
+		[ 'built-in, with late choices', undefined, async () => CHOICES ],
+	] )(
+		'masks a read-only password without a render: %s',
+		async ( name, definition, choices ) => {
+			const appId = `masked ${ name }`;
+			if ( definition ) {
+				registerFieldType( appId, 'password', definition );
+			}
+			const socket = { type: 'password', readOnly: true, choices };
+
+			const { container } = await renderForm(
+				[
+					{ ...socket, id: 'full', label: 'Full:' },
+					{ ...socket, id: 'empty', label: 'Empty:' },
+					{ ...socket, id: 'cleared', label: 'Cleared:' },
+					{ ...socket, id: 'missing', label: 'Missing:' },
+				],
+				{
+					appId,
+					initial: { full: 's3cret', empty: '', cleared: null },
+				}
+			);
+
+			expect( container.textContent ).toBe(
+				'Full:••••••••Empty:Cleared:Missing:'
+			);
+			expect( document.body.innerHTML ).not.toMatch(
+				/s3cret|Secret label/
+			);
+		}
+	);
+
+	it( 'masks a read-only password whose empty registration was refused', async () => {
+		const appId = 'refused-password';
+		registerFieldType( appId, 'password', {} );
+		expect( console ).toHaveWarned();
+
+		const { container } = await renderForm(
+			[ { id: 'f', type: 'password', label: 'F:', readOnly: true } ],
+			{ appId, initial: { f: 's3cret' } }
+		);
+
+		expect( container.textContent ).toBe( 'F:••••••••' );
+		expect( document.body.innerHTML ).not.toContain( 's3cret' );
+	} );
+
+	it.each( [
+		[ {}, 's3cret', '••••••••' ],
+		[ {}, '', '' ],
+		[ {}, null, '' ],
+		[ {}, undefined, '' ],
+		[ { edit: Edit }, 's3cret', '••••••••' ],
+		[ { edit: Edit }, '', '' ],
+		[ { edit: Edit }, null, '' ],
+		[ { edit: Edit }, undefined, '' ],
+		[ { edit: Edit }, [ 's3cret', 'other' ], '2 rows' ],
+		[ { edit: Edit }, { a: 's3cret', b: 'other' }, '2 values' ],
+	] )(
+		'masks a read-only type declared as a password, with choices, registered with %j: %j',
+		async ( definition, value, text ) => {
+			registerFieldType( APP, 'secret', {
+				type: 'password',
+				...definition,
+			} );
+
+			const { container } = await renderForm(
+				[
+					{
+						id: 'f',
+						type: 'secret',
+						label: 'F:',
+						choices: CHOICES,
+						readOnly: true,
+					},
+				],
+				{ initial: { f: value } }
+			);
+
+			expect( container.textContent ).toBe( `F:${ text }` );
+			expect( document.body.innerHTML ).not.toMatch(
+				/s3cret|Secret label/
+			);
+		}
+	);
+
+	it( 'uses the render of a password drawn by a control', async () => {
+		const appId = 'rendered-password';
+		registerFieldType( appId, 'password', {
+			control: 'password',
+			render: Render,
+		} );
+
+		await renderForm(
+			[ { id: 'f', type: 'password', unit: 'px', readOnly: true } ],
+			{ appId, initial: { f: 's3cret' } }
+		);
+
+		expect( screen.getByText( 'px: s3cret' ) ).toBeInTheDocument();
+	} );
+
+	it( 'shows the label of a choice in a read-only text field', async () => {
+		await renderForm(
+			[ { id: 'f', type: 'text', choices: CHOICES, readOnly: true } ],
+			{ initial: { f: 's3cret' } }
+		);
+
+		expect( screen.getByText( 'Secret label' ) ).toBeInTheDocument();
+	} );
+
+	it( 'edits a password with the registered control', async () => {
+		const appId = 'edited-password';
+		registerFieldType( appId, 'password', { control: 'password' } );
+		const { getValues } = await renderForm(
+			[ { id: 'f', type: 'password', label: 'F' } ],
+			{ appId }
+		);
+
+		expect( screen.getByLabelText( 'F' ) ).toHaveAttribute(
+			'type',
+			'password'
+		);
+		change( 'F', 'new' );
+		expect( getValues() ).toEqual( { f: 'new' } );
+	} );
+
+	it( 'edits a password with choices with a select', async () => {
+		const { getValues } = await renderForm( [
+			{ id: 'f', type: 'password', label: 'F', choices: CHOICES },
+		] );
+
+		expect( screen.getByLabelText( 'F' ).tagName ).toBe( 'SELECT' );
+		change( 'F', 'other' );
+		expect( getValues() ).toEqual( { f: 'other' } );
+	} );
+
 	it( 'shows the rows of a registered type without an edit as a summary', async () => {
 		registerFieldType( APP, 'list', { type: 'array' } );
 
