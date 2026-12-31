@@ -10,6 +10,7 @@ import { useMemo } from '@wordpress/element';
 import { compileSockets } from './compile';
 import { FormContext } from './context';
 import { createFieldStore } from './fieldStore';
+import { buildValidation } from './validation';
 
 /**
  * Compiles a page's sockets and gives the form's state to what draws it.
@@ -35,10 +36,11 @@ export function FormProvider( { appId, sockets, store, children } ) {
 		);
 	const data = getItem();
 
+	const validation = buildValidation( compiled, data );
 	const { validity, isValid } = useFormValidity(
 		data,
-		compiled.fields,
-		compiled.form
+		validation.fields,
+		validation.form
 	);
 
 	const form = {
