@@ -349,13 +349,21 @@ describe( 'compileSockets: limits', () => {
 	it( 'passes on a longest text as a number', () => {
 		expect(
 			compileField( { type: 'text', maxLength: '20' } ).isValid
-		).toEqual( { elements: false, maxLength: 20 } );
+		).toEqual( {
+			elements: false,
+			maxLength: 20,
+			custom: expect.any( Function ),
+		} );
 	} );
 
 	it( 'keeps the limits of a date as strings', () => {
 		expect(
 			compileField( { type: 'date', min: '2026-01-01' } ).isValid
-		).toEqual( { elements: false, min: '2026-01-01' } );
+		).toEqual( {
+			elements: false,
+			min: '2026-01-01',
+			custom: expect.any( Function ),
+		} );
 	} );
 
 	it( 'sets no limit for an empty one', () => {

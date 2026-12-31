@@ -3,6 +3,7 @@
  */
 import { useFormValidity } from '@wordpress/dataviews';
 import { useMemo, useReducer, useRef } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
 
 /**
  * Internal dependencies.
@@ -30,8 +31,10 @@ export function FormProvider( { appId, sockets, store, children } ) {
 	);
 
 	// The edits the store must not get, by field id: something in them cannot be
-	// read as its field's type. The page is invalid while there are any.
+	// read as its field's type. The page is invalid while there are any. One of a
+	// field that has become read-only is given up: nobody could fix it.
 	const held = useRef( new Map() );
+	const isHeld = ( { id, readOnly } ) => ! readOnly && held.current.has( id );
 	const [ , render ] = useReducer( ( count ) => count + 1, 0 );
 
 	const setSettings = ( edits ) => {
@@ -56,21 +59,30 @@ export function FormProvider( { appId, sockets, store, children } ) {
 	// on each call, so an event handler sees what it has just written.
 	const getItem = () =>
 		Object.fromEntries(
-			compiled.fields.map( ( { id } ) => [
-				id,
-				held.current.has( id )
-					? held.current.get( id )
-					: store.getSetting( id ),
+			compiled.fields.map( ( field ) => [
+				field.id,
+				isHeld( field )
+					? held.current.get( field.id )
+					: store.getSetting( field.id ),
 			] )
 		);
 	const data = getItem();
 
 	const validation = buildValidation( compiled, data );
-	const { validity, isValid } = useFormValidity(
+	const { validity, isValid: isAccepted } = useFormValidity(
 		data,
 		validation.fields,
 		validation.form
 	);
+
+	// The checks can accept a value that is held, when its field has changed since
+	// it was typed. It is still not in the store, so the page must say so.
+	const heldFields = compiled.fields.filter( isHeld );
+	const isMissed = isAccepted && heldFields.length > 0;
+	const custom = {
+		type: 'invalid',
+		message: __( 'Enter this value again.', 'wp-sockets' ),
+	};
 
 	const form = {
 		appId,
@@ -84,11 +96,13 @@ export function FormProvider( { appId, sockets, store, children } ) {
 		} ),
 		getItem,
 		data,
-		validity,
-		isValid,
-		hasUnsavedEdits:
-			store.hasUnsavedEdits ||
-			compiled.fields.some( ( { id } ) => held.current.has( id ) ),
+		validity: isMissed
+			? Object.fromEntries(
+					heldFields.map( ( { id } ) => [ id, { custom } ] )
+			  )
+			: validity,
+		isValid: isAccepted && ! isMissed,
+		hasUnsavedEdits: store.hasUnsavedEdits || heldFields.length > 0,
 		onChange: setSettings,
 	};
 

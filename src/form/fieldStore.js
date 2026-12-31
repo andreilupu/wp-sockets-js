@@ -1,4 +1,10 @@
 /**
+ * Internal dependencies.
+ */
+import { releaseValue } from '../fields/values';
+import { refusesValue } from './compile';
+
+/**
  * Reads and writes settings by id, as the screen shows them.
  *
  * A field of the form goes through its own `getValue` and `setValue`, so its
@@ -31,6 +37,10 @@ export function createFieldStore( { compiled, getItem, store, parent } ) {
 				return;
 			}
 
+			if ( refusesValue( compiled.appId, field, { item, value } ) ) {
+				return;
+			}
+
 			// Fields can share one key of the item, so each builds on the last.
 			const patch = field.setValue( { item, value } );
 			item = { ...item, ...patch };
@@ -50,7 +60,7 @@ export function createFieldStore( { compiled, getItem, store, parent } ) {
 			const field = getField( id );
 
 			return field
-				? field.getValue( { item: getItem() } )
+				? releaseValue( field.getValue( { item: getItem() } ) )
 				: parent.getSetting( id );
 		},
 		setSetting: ( id, value ) => setSettings( { [ id ]: value } ),

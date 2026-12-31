@@ -21,7 +21,7 @@ import {
 	resolveType,
 	valueKind,
 } from '../fields/types';
-import { normalizeValue, toStoredValue } from '../fields/values';
+import { hasHeldValue, normalizeValue, toStoredValue } from '../fields/values';
 import { getFieldType } from '../registry';
 import { warnOnce } from '../utils/warn-once';
 import { CustomEdit, CustomRender } from './CustomField';
@@ -262,10 +262,14 @@ const compileField = ( socket, definition, scope ) => {
 		readOnly: !! readOnly,
 		...choices.props,
 		getValue,
-		setValue: ( { item, value } ) =>
-			scope.set( item, {
-				[ id ]: toStoredValue( storedKind, value, getRules() ),
-			} ),
+		setValue: ( { item, value } ) => {
+			const stored = toStoredValue( storedKind, value, getRules() );
+
+			// The person could not fix it, so it is refused: nothing is edited.
+			return readOnly && hasHeldValue( stored )
+				? {}
+				: scope.set( item, { [ id ]: stored } );
+		},
 	};
 
 	if ( ! definition ) {
@@ -292,8 +296,7 @@ const compileField = ( socket, definition, scope ) => {
 		field.isValid = { elements: false, ...getLimits( socket, type ) };
 	}
 	if (
-		definition.edit &&
-		storedKind === 'text' &&
+		( storedKind === 'text' || textual ) &&
 		! CHECKED_TEXT_TYPES.includes( type )
 	) {
 		checks.push( ( value ) =>
@@ -324,6 +327,26 @@ const compileField = ( socket, definition, scope ) => {
 		};
 	}
 	return field;
+};
+
+/**
+ * Whether a read-only field refuses a value, for not being of its type. Says so
+ * in the console: only code of a plugin can have given it.
+ *
+ * @param {string} appId The app the field belongs to.
+ * @param {Object} field The DataForms field.
+ * @param {Object} edit  The `item` and the `value`, as `setValue` takes them.
+ * @return {boolean} Whether it does.
+ */
+export const refusesValue = ( appId, field, edit ) => {
+	if ( ! field.readOnly || Object.keys( field.setValue( edit ) ).length ) {
+		return false;
+	}
+	warnOnce(
+		appId,
+		`A value for the read-only field "${ field.id }" was ignored: it is not of the field's type.`
+	);
+	return true;
 };
 
 /**

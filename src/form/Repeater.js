@@ -14,7 +14,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies.
  */
-import { compileSockets } from './compile';
+import { compileSockets, refusesValue } from './compile';
 import { FormContext } from './context';
 import { createFieldStore } from './fieldStore';
 import { rowScope } from './scope';
@@ -24,7 +24,8 @@ import { rowValidity } from './validation';
 
 /**
  * What a new row holds: the declared defaults of its fields, each stored as an
- * edit of that field would store it.
+ * edit of that field would store it. A default that is not of the type of its
+ * read-only field is left out.
  *
  * @param {string} appId    The app the repeater belongs to.
  * @param {Array}  children The sockets of a row.
@@ -34,7 +35,14 @@ const createRow = ( appId, children ) => {
 	const { fields, byId } = compileSockets( children, { appId } );
 
 	return fields
-		.filter( ( { id } ) => byId[ id ].socket.default !== undefined )
+		.filter( ( field ) => {
+			const value = byId[ field.id ].socket.default;
+
+			return (
+				value !== undefined &&
+				! refusesValue( appId, field, { item: {}, value } )
+			);
+		} )
 		.reduce(
 			( row, field ) => ( {
 				...row,
