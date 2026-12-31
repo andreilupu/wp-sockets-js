@@ -91,6 +91,26 @@ describe( 'SocketsWpApp', () => {
 		expect( querySave() ).toBeNull();
 	} );
 
+	it.each( [
+		[ 'the page', {} ],
+		[ 'an unknown store', { store: 'nowhere' } ],
+	] )(
+		'has a heading only when it has a title: %s',
+		async ( what, options ) => {
+			const { unmount } = await renderApp( options );
+			expect(
+				screen.getByRole( 'heading', { level: 1 } )
+			).toHaveTextContent( 'Demo' );
+			unmount();
+
+			const { container } = await renderApp( {
+				...options,
+				title: undefined,
+			} );
+			expect( container.querySelector( 'h1' ) ).toBeNull();
+		}
+	);
+
 	it( 'warns once about mode', async () => {
 		await renderApp( { id: 'old_mode', mode: 'panel' } );
 		await renderApp( { id: 'old_mode', mode: 'panel' } );

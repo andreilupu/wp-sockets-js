@@ -151,6 +151,11 @@ const READERS = {
 		if ( textual ) {
 			return readText( value );
 		}
+		if ( typeof value === 'boolean' ) {
+			return choices?.some( ( choice ) => choice.value === value )
+				? value
+				: UNREADABLE;
+		}
 		return isStringOrNumber( value )
 			? matchChoice( value, choices )
 			: UNREADABLE;

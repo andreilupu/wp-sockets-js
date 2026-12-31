@@ -1,7 +1,7 @@
 /**
  * External dependencies.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 /**
@@ -693,6 +693,74 @@ describe( 'page form', () => {
 
 		expect( getValues() ).toEqual( { f: 2 } );
 		expect( screen.getByLabelText( '2' ) ).toBeChecked();
+	} );
+
+	const YES_NO = [
+		{ value: true, label: 'Yes' },
+		{ value: false, label: 'No' },
+	];
+
+	it.each( [
+		[ 'select', {}, true ],
+		[ 'select', {}, false ],
+		[ 'radio', {}, true ],
+		[ 'radio', {}, false ],
+		[ 'toggleGroup', {}, true ],
+		[ 'toggleGroup', {}, false ],
+		[ 'select', { choices: async () => YES_NO }, true ],
+	] )(
+		'shows a boolean choice that is stored: %s %j, %p',
+		async ( type, extra, chosen ) => {
+			const socket = {
+				id: 'f',
+				type,
+				label: 'F',
+				choices: YES_NO,
+				...extra,
+			};
+			const pick = async ( value ) => {
+				const label = value ? 'Yes' : 'No';
+
+				await act( async () =>
+					type === 'select'
+						? fireEvent.change( screen.getByLabelText( 'F' ), {
+								target: { value: String( value ) },
+						  } )
+						: fireEvent.click( screen.getByLabelText( label ) )
+				);
+			};
+			const getChosen = () =>
+				type === 'select'
+					? screen.getByLabelText( 'F' ).value
+					: String( screen.getByLabelText( 'Yes' ).checked );
+
+			const { getValues, getForm } = await renderForm( [ socket ], {
+				initial: { f: chosen },
+			} );
+			expect( getChosen() ).toBe( String( chosen ) );
+			expect( getForm().isValid ).toBe( true );
+
+			await pick( ! chosen );
+			expect( getValues() ).toEqual( { f: ! chosen } );
+			expect( getChosen() ).toBe( String( ! chosen ) );
+		}
+	);
+
+	it( 'reads a stored boolean as the default when no choice is one', async () => {
+		await renderForm(
+			[
+				{
+					id: 'f',
+					type: 'select',
+					label: 'F',
+					choices: [ 'a', 'b' ],
+					default: 'b',
+				},
+			],
+			{ initial: { f: true } }
+		);
+
+		expect( screen.getByLabelText( 'F' ) ).toHaveValue( 'b' );
 	} );
 
 	it( 'reports whether the page is valid', async () => {

@@ -227,7 +227,7 @@ const useSave = (
 const Frame = ( { title, action, children } ) => (
 	<div className="wp-sockets-app">
 		<div className="wp-sockets-header">
-			<h1>{ title }</h1>
+			{ title && <h1>{ title }</h1> }
 			{ action }
 		</div>
 		{ children }

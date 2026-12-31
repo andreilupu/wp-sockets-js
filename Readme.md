@@ -469,7 +469,7 @@ The screen reads values that were stored in another form, as older code often di
 
 `choices` is a list of plain values, or of objects such as `{ value: 'EUR', label: 'Euro' }`.
 
-- A `select`, `radio` or `toggleGroup` stores the choice with the type you declared: choosing `24` from `[ 12, 24, 48 ]` stores the number 24. A `text`, `number` or `integer` field can have `choices` too. It is drawn as a select and stores its own type, so a `text` field stores `"24"`.
+- A `select`, `radio` or `toggleGroup` stores the choice with the type you declared: choosing `24` from `[ 12, 24, 48 ]` stores the number 24. A `text`, `number` or `integer` field can have `choices` too. It is drawn as a select and stores its own type, so a `text` field stores `"24"`. Choices can be strings, numbers, `true` and `false`.
 - A select gets an empty option, shown as "—", so that the value can be cleared. To name it yourself, include a choice with the value `''`.
 - `checkbox` and `boolean` fields with `choices` and no `control` are drawn as a select. This is a rule of DataForms.
 - Do not give a boolean field an empty choice such as `{ value: '', label: 'Choose' }`. An empty value reads as `false`, so the field would get two choices valued `false`.
@@ -537,7 +537,7 @@ These are the options of `createSocketsWpRoot( appId, options )` and of `Sockets
 | Option | Meaning | Default |
 |---|---|---|
 | `sockets` | The list of sockets. | none |
-| `title` | The page's heading. | none |
+| `title` | The page's heading. Without one there is no heading. | none |
 | `selector` | A CSS selector for the root element. Only for `createSocketsWpRoot`. | `#wp-sockets-root-{appId}` |
 | `store` | Where the values are kept: `'option'`, `'user'`, `'rest'`, a name you registered, or a store hook. An unknown name shows an error and no form. | `'option'` |
 | `storeOptions` | An object passed to the store. | `{}` |
