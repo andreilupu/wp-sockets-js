@@ -276,6 +276,103 @@ describe( 'rest', () => {
 		expect( requests ).toEqual( [ { a: 'edited' } ] );
 	} );
 
+	describe( 'with two loads of one path under way', () => {
+		const superseded = () => ( { a: 'superseded' } );
+		const latest = () => ( { a: 'latest' } );
+
+		/**
+		 * Mounts the store in strict mode, which starts two loads, and answers
+		 * them one after the other.
+		 *
+		 * @param {Array<Function>} answers What the first and the second load answer.
+		 * @param {Array<number>}   order   Which load is answered first, and which next.
+		 * @return {Promise<Object>} `store()` and `requests`, the values sent by saves.
+		 */
+		const loadTwice = async ( answers, order ) => {
+			const gates = [];
+			const requests = [];
+
+			mockApi( async ( { method, data } ) => {
+				if ( method === 'GET' ) {
+					const gate = createGate();
+					const answer = answers[ gates.length ];
+
+					gates.push( gate );
+					await gate.held;
+					return answer();
+				}
+				requests.push( data );
+				return { ...latest(), ...data };
+			} );
+
+			const { store } = await mount( { path: PATH }, StrictMode );
+
+			expect( gates ).toHaveLength( 2 );
+			for ( const index of order ) {
+				await releaseWith( gates[ index ].letGo );
+			}
+			expect( store().isLoading ).toBe( false );
+			return { store, requests };
+		};
+
+		it.each( [
+			[ 'the superseded one fails last', fail, [ 1, 0 ] ],
+			[ 'the superseded one fails first', fail, [ 0, 1 ] ],
+			[ 'the superseded one succeeds last', superseded, [ 1, 0 ] ],
+			[ 'the superseded one succeeds first', superseded, [ 0, 1 ] ],
+		] )(
+			'shows the values of the latest: %s',
+			async ( name, first, order ) => {
+				const { store, requests } = await loadTwice(
+					[ first, latest ],
+					order
+				);
+
+				expect( store().loadError ).toBeNull();
+				expect( store().getSetting( 'a' ) ).toBe( 'latest' );
+
+				act( () => store().setSetting( 'b', 'edited' ) );
+
+				expect( await save( store ) ).toBe( true );
+				expect( requests ).toEqual( [ { b: 'edited' } ] );
+				expect( store().getSetting( 'b' ) ).toBe( 'edited' );
+			}
+		);
+
+		it.each( [
+			[ 'last', [ 1, 0 ] ],
+			[ 'first', [ 0, 1 ] ],
+		] )(
+			'reports that the latest failed when the superseded one succeeds %s',
+			async ( name, order ) => {
+				const { store } = await loadTwice(
+					[ superseded, fail ],
+					order
+				);
+
+				expect( store().loadError ).toBeTruthy();
+				expect( store().getSetting( 'a' ) ).toBeUndefined();
+			}
+		);
+
+		it( 'is loading until the latest answers', async () => {
+			const { held } = createGate();
+			let loads = 0;
+
+			mockApi( async () => {
+				loads++;
+				await ( loads === 2 && held );
+				return superseded();
+			} );
+
+			const { store } = await mount( { path: PATH }, StrictMode );
+
+			expect( loads ).toBe( 2 );
+			expect( store().isLoading ).toBe( true );
+			expect( store().getSetting( 'a' ) ).toBeUndefined();
+		} );
+	} );
+
 	it( 'ignores a late answer for an old path', async () => {
 		const { held, letGo } = createGate();
 

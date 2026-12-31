@@ -35,6 +35,8 @@ const createPage = ( path ) => ( {
 	edits: {},
 	// One object per save under way, with what was written since it was sent.
 	saves: new Set(),
+	// How many loads were started. Only the latest one counts.
+	loads: 0,
 	isLoading: !! path,
 	loadError: path
 		? null
@@ -89,12 +91,21 @@ export function useRestStore( appId, { path } = {} ) {
 
 	useEffect( () => {
 		const load = async () => {
+			const id = ++page.loads;
+			let stored = {};
+			let loadError = null;
+
 			try {
-				page.stored = toValues( await apiFetch( { path: page.path } ) );
-				page.loadError = null;
+				stored = toValues( await apiFetch( { path: page.path } ) );
 			} catch ( error ) {
-				page.loadError = error;
+				loadError = error;
 			}
+			// Strict mode loads twice, and the answers can arrive in any order.
+			if ( id !== page.loads ) {
+				return;
+			}
+			page.stored = stored;
+			page.loadError = loadError;
 			page.isLoading = false;
 			render();
 		};
